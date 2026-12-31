@@ -53,7 +53,12 @@ export interface DatosCotizacionPdf {
    * Líneas en el orden en que se imprimen: conceptos, estructura, cargos y,
    * si aplican, descuento e IVA.
    *
-   * **Invariante:** la suma de `importe` es igual a `total`. Es lo que evita
+   * Un concepto puede dar más de una línea: el de inversores imprime una por
+   * equipo de conversión, con su tipo ("Inversor"/"Microinversor"), su
+   * cantidad y la parte del importe que le toca (ver `lineasDeConcepto`).
+   *
+   * **Invariante:** la suma de `importe` es igual a `total`, también cuando el
+   * importe de un concepto se reparte entre varias líneas. Es lo que evita
    * entregar al cliente un documento cuyas líneas no cuadran con lo que paga,
    * y está cubierto por tests.
    */

@@ -51,6 +51,22 @@ export interface CargoImpreso {
 }
 
 /**
+ * Un renglón de inversor de la cotización. También es un snapshot del
+ * catálogo; `tipoEquipo` es por renglón, porque una obra puede llevar un
+ * inversor de cadena y microinversores a la vez.
+ */
+export interface InversorImpreso {
+  clave: string;
+  nombre: string;
+  wattsMax: number;
+  /** "Inversor" o "Microinversor". */
+  tipoEquipo: string;
+  cantidad: number;
+  precioUnitario: number;
+  orden: number;
+}
+
+/**
  * Cotización congelada. Los campos de equipo son un **snapshot**: guardan
  * clave, nombre y watts tal como estaban al cotizar, para que el documento
  * siga siendo fiel aunque luego se edite o se borre ese panel del catálogo.
@@ -63,11 +79,18 @@ export interface CotizacionImpresa {
   panelNombre: string;
   panelWatts: number;
   cantPaneles: number;
+  /**
+   * Equipo de conversión, ya ordenado por `orden`. Es la fuente de verdad del
+   * documento. Opcional por defensa: un backend sin actualizar no la enviaría
+   * y los documentos caen a las cuatro columnas de abajo.
+   */
+  inversores?: InversorImpreso[];
+  /** Primer renglón de `inversores`; se conserva por compatibilidad. */
   inversorClave: string;
   inversorNombre: string;
   inversorWattsMax: number;
   cantInversores: number;
-  /** "Inversor" o "Microinversor", elegido en el Paso 3. */
+  /** "Inversor" o "Microinversor" del primer renglón. */
   tipoEquipoInversor: string;
   estructuraId: string | null;
   estructuraNombre: string;

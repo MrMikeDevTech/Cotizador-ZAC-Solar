@@ -1,7 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
+  CAPACIDAD_INVERSORES_HOJA_EQUIPO,
   CAPACIDAD_NO_ULTIMA,
   CAPACIDAD_ULTIMA,
+  limitarInversoresHojaEquipo,
   paginarCotizacionLarga,
 } from './paginacionLarga.ts';
 
@@ -43,5 +45,26 @@ describe('paginarCotizacionLarga', () => {
     const hojas = paginarCotizacionLarga(lineas(CAPACIDAD_ULTIMA + 1));
     expect(hojas).toHaveLength(2);
     expect(hojas[1]!.lineas.length).toBe(1);
+  });
+});
+
+describe('limitarInversoresHojaEquipo', () => {
+  test.each([1, 2, 3])('con %i equipos se imprimen todos, sin aviso', (n) => {
+    const { visibles, ocultos } = limitarInversoresHojaEquipo(lineas(n));
+    expect(visibles).toEqual(lineas(n));
+    expect(ocultos).toBe(0);
+  });
+
+  test('hasta la capacidad entran todos; a partir de ahí se cuenta el resto', () => {
+    expect(limitarInversoresHojaEquipo(lineas(CAPACIDAD_INVERSORES_HOJA_EQUIPO)).ocultos).toBe(0);
+    const { visibles, ocultos } = limitarInversoresHojaEquipo(
+      lineas(CAPACIDAD_INVERSORES_HOJA_EQUIPO + 3)
+    );
+    expect(visibles).toHaveLength(CAPACIDAD_INVERSORES_HOJA_EQUIPO);
+    expect(ocultos).toBe(3);
+  });
+
+  test('una lista vacía no rompe la hoja', () => {
+    expect(limitarInversoresHojaEquipo([])).toEqual({ visibles: [], ocultos: 0 });
   });
 });

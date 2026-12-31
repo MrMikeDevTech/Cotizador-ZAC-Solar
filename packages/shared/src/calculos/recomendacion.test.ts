@@ -66,6 +66,36 @@ describe('recomendarPaquetes - casos límite', () => {
     expect(resultado.advertencias).toContain('SIN_INVERSORES');
   });
 
+  test('sin tipoEquipo se considera todo el catálogo', () => {
+    const resultado = recomendarPaquetes(entradaBase());
+    expect(resultado.paquetes.length).toBeGreaterThan(0);
+    expect(resultado.advertencias).not.toContain('SIN_INVERSORES_DEL_TIPO');
+  });
+
+  test('tipoEquipo restringe los candidatos a los inversores de ese tipo', () => {
+    const resultado = recomendarPaquetes(entradaBase({ tipoEquipo: 'Microinversor' }));
+    // Sin esto el bucle de abajo pasaría en vacío si el filtro dejara cero candidatos.
+    expect(resultado.paquetes.length).toBeGreaterThan(0);
+    for (const paquete of resultado.paquetes) {
+      expect(paquete.inversor.tipoEquipo).toBe('Microinversor');
+    }
+  });
+
+  test('SIN_INVERSORES_DEL_TIPO cuando hay catálogo pero ninguno del tipo pedido', () => {
+    const soloDeCadena = INVERSORES_INICIALES.map((i) => ({ ...i, tipoEquipo: 'Inversor' as const }));
+    const resultado = recomendarPaquetes(entradaBase({ inversores: soloDeCadena, tipoEquipo: 'Microinversor' }));
+    expect(resultado.paquetes).toEqual([]);
+    expect(resultado.advertencias).toContain('SIN_INVERSORES_DEL_TIPO');
+    // Es un problema distinto a quedarse sin catálogo y la UI manda a otro sitio.
+    expect(resultado.advertencias).not.toContain('SIN_INVERSORES');
+  });
+
+  test('con el catálogo vacío manda SIN_INVERSORES aunque se pida un tipo', () => {
+    const resultado = recomendarPaquetes(entradaBase({ inversores: [], tipoEquipo: 'Microinversor' }));
+    expect(resultado.advertencias).toContain('SIN_INVERSORES');
+    expect(resultado.advertencias).not.toContain('SIN_INVERSORES_DEL_TIPO');
+  });
+
   test('SIN_CONSUMO cuando consumoPromedioKwh <= 1 (centinela de calcularPromedios)', () => {
     // calcularPromedios devuelve 1 cuando no hay captura (sumaKwh/6 || 1); por
     // eso el piso de esta validación es <= 1, no <= 0.
@@ -96,7 +126,7 @@ describe('recomendarPaquetes - casos límite', () => {
 
   test('SIN_INVERSOR_VIABLE cuando ningún inversor alcanza ni con maxInversoresIguales', () => {
     const inversorMinusculo: InversorData[] = [
-      { clave: 'mini', nombre: 'Mini', wattsMax: 1, precioUnitario: 100, activo: true, orden: 0 },
+      { clave: 'mini', nombre: 'Mini', wattsMax: 1, precioUnitario: 100, tipoEquipo: 'Inversor', activo: true, orden: 0 },
     ];
     const resultado = recomendarPaquetes(
       entradaBase({ inversores: inversorMinusculo, limites: { maxInversoresIguales: 1 } })
@@ -249,6 +279,7 @@ describe('recomendarPaquetes - equilibrado (rodilla de Pareto)', () => {
       nombre: 'Inversor barato',
       wattsMax: 4000,
       precioUnitario: 8000,
+      tipoEquipo: 'Inversor',
       activo: true,
       orden: 0,
     };
@@ -257,6 +288,7 @@ describe('recomendarPaquetes - equilibrado (rodilla de Pareto)', () => {
       nombre: 'Inversor caro grande',
       wattsMax: 20000,
       precioUnitario: 60000,
+      tipoEquipo: 'Inversor',
       activo: true,
       orden: 1,
     };
@@ -344,7 +376,7 @@ describe('recomendarPaquetes - selección de inversor', () => {
       { clave: 'p1', nombre: 'P1', watts: 400, factorBifacial: 1, precioUnitario: 3000, activo: true, orden: 0 },
     ];
     const inversorGigante: InversorData[] = [
-      { clave: 'gigante', nombre: 'Gigante', wattsMax: 50000, precioUnitario: 90000, activo: true, orden: 0 },
+      { clave: 'gigante', nombre: 'Gigante', wattsMax: 50000, precioUnitario: 90000, tipoEquipo: 'Inversor', activo: true, orden: 0 },
     ];
     const resultado = recomendarPaquetes(
       entradaBase({ paneles: panelChico, inversores: inversorGigante, consumoPromedioKwh: 100 })
@@ -369,6 +401,7 @@ describe('recomendarPaquetes - selección de inversor', () => {
       nombre: 'Chico',
       wattsMax: 5000,
       precioUnitario: 10000,
+      tipoEquipo: 'Inversor',
       activo: true,
       orden: 0,
     };
@@ -377,6 +410,7 @@ describe('recomendarPaquetes - selección de inversor', () => {
       nombre: 'Grande',
       wattsMax: 10000,
       precioUnitario: 10000,
+      tipoEquipo: 'Inversor',
       activo: true,
       orden: 1,
     };
@@ -400,7 +434,7 @@ describe('recomendarPaquetes - colapso y perfiles únicos', () => {
       { clave: 'unico', nombre: 'Único', watts: 600, factorBifacial: 1, precioUnitario: 4000, activo: true, orden: 0 },
     ];
     const inversor: InversorData[] = [
-      { clave: 'unico_inv', nombre: 'Único inv', wattsMax: 1000, precioUnitario: 8000, activo: true, orden: 0 },
+      { clave: 'unico_inv', nombre: 'Único inv', wattsMax: 1000, precioUnitario: 8000, tipoEquipo: 'Inversor', activo: true, orden: 0 },
     ];
     const resultado = recomendarPaquetes(
       entradaBase({ paneles: panel, inversores: inversor, consumoPromedioKwh: 200, limites: { maxPanelesArreglo: 1, coberturaMinimaPct: 0 } })

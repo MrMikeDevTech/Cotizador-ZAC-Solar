@@ -34,6 +34,18 @@ export interface FilaRetornoInversionPdf {
   ahorroPeriodo: string;
 }
 
+/**
+ * Un equipo de conversión de la hoja de tecnología. `tipo` decide si se lee
+ * como inversor o microinversor; `marca` y `modelo` salen del nombre de
+ * catálogo ("Marca, Modelo").
+ */
+export interface EquipoInversorPdf {
+  tipo: TipoEquipoInversor;
+  modelo: string;
+  marca: string;
+  cantidad: number;
+}
+
 /** Una serie ya convertida a coordenadas SVG: `"x,y x,y …"`. */
 export type PuntosSerieSvg = string;
 
@@ -75,10 +87,16 @@ export interface DatosCotizacionLargaPdf {
   // Hoja 4
   panel: { modelo: string; marca: string; cantidad: number };
   /**
-   * `tipo` decide el texto "Inversor"/"Microinversor" de la hoja de tecnología y de la
-   * tabla de garantías. `marca` y `modelo` salen del nombre de catálogo ("Marca, Modelo").
+   * Un renglón por equipo de conversión, en el orden capturado. Una obra puede
+   * llevar varios (p. ej. un inversor de cadena más microinversores). Nunca
+   * viene vacío: con el equipo sin capturar trae un renglón en blanco, igual
+   * que lo hacía el campo único anterior.
    */
-  inversor: { tipo: TipoEquipoInversor; modelo: string; marca: string; cantidad: number };
+  inversores: EquipoInversorPdf[];
+  /** Encabezado de la sección de equipo de conversión (hoja 4). */
+  tituloInversores: string;
+  /** Concepto de la fila de garantías del equipo de conversión (hoja 5). */
+  conceptoGarantiaInversores: string;
 
   // Hoja 6
   beneficios: { co2Kg: string; arboles: string; kmAuto: string };

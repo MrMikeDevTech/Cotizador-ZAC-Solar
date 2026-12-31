@@ -52,6 +52,13 @@
  * tocar el borde de la hoja y la última de continuación, ≈ 54px. Si se añade más
  * espacio fijo, hay que bajar las capacidades de arriba.
  *
+ * ## Varios inversores
+ *
+ * El concepto de inversores imprime una fila por equipo, así que una obra con
+ * un inversor de cadena y microinversores suma filas. Las capacidades no
+ * cambian: son filas de alto fijo y la paginación de flujo se encarga de que
+ * el documento crezca de hoja en vez de recortar.
+ *
  * ## Cómo se reparte
  *
  * Es paginación "de flujo", igual que un procesador de texto: cada página se

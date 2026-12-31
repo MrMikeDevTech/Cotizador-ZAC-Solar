@@ -1,6 +1,12 @@
 import { describe, expect, test } from 'bun:test';
 import { CONCEPTOS_COTIZACION_DEFECTO as DEFECTO_WIZARD } from '../constants';
-import { esConceptoDeInversores, esConceptoDePaneles, precioBasePorPanel } from './conceptosEquipo.ts';
+import type { InversorData, RenglonInversor } from '../types';
+import {
+  costoBaseInversores,
+  esConceptoDeInversores,
+  esConceptoDePaneles,
+  precioBasePorPanel,
+} from './conceptosEquipo.ts';
 
 describe('conceptos de equipo', () => {
   test('proyecto nuevo: se reconocen por id de plantilla', () => {
@@ -20,6 +26,59 @@ describe('conceptos de equipo', () => {
     expect(esConceptoDeInversores({ id: uuid, concepto: 'Precio de paneles' })).toBe(false);
     expect(esConceptoDePaneles({ id: uuid, concepto: 'Soporte para paneles' })).toBe(false);
     expect(esConceptoDePaneles({ id: '3', concepto: 'Mano de obra' })).toBe(false);
+  });
+});
+
+describe('costo base del concepto de inversores', () => {
+  const catalogo: Record<string, InversorData> = {
+    growatt5k: {
+      clave: 'growatt5k',
+      nombre: 'Growatt, 5 kW',
+      wattsMax: 5000,
+      precioUnitario: 13500,
+      tipoEquipo: 'Inversor',
+    },
+    hoymiles2k: {
+      clave: 'hoymiles2k',
+      nombre: 'Hoymiles, 2 kW',
+      wattsMax: 2000,
+      precioUnitario: 7200,
+      tipoEquipo: 'Microinversor',
+    },
+  };
+
+  const renglon = (datos: Partial<RenglonInversor>): RenglonInversor => ({
+    id: 'r',
+    clave: '',
+    cantidad: '',
+    tipoEquipo: 'Inversor',
+    ...datos,
+  });
+
+  test('un solo renglón: precio unitario por cantidad', () => {
+    expect(costoBaseInversores([renglon({ clave: 'growatt5k', cantidad: 2 })], catalogo)).toBe(27000);
+  });
+
+  test('varios renglones: suma inversor y microinversor', () => {
+    const renglones = [
+      renglon({ id: '1', clave: 'growatt5k', cantidad: 1 }),
+      renglon({ id: '2', clave: 'hoymiles2k', cantidad: 3, tipoEquipo: 'Microinversor' }),
+    ];
+    expect(costoBaseInversores(renglones, catalogo)).toBe(13500 + 7200 * 3);
+  });
+
+  test('los renglones sin modelo, sin cantidad o fuera del catálogo no suman', () => {
+    const renglones = [
+      renglon({ id: '1', clave: 'growatt5k', cantidad: 1 }),
+      renglon({ id: '2' }),
+      renglon({ id: '3', clave: 'descatalogado', cantidad: 4 }),
+      renglon({ id: '4', clave: 'hoymiles2k' }),
+    ];
+    expect(costoBaseInversores(renglones, catalogo)).toBe(13500);
+  });
+
+  test('sin renglones el costo es cero', () => {
+    expect(costoBaseInversores([], catalogo)).toBe(0);
   });
 });
 

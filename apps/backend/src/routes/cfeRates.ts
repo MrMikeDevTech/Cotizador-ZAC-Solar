@@ -115,9 +115,7 @@ cfeRatesRoutes.get('/', zValidator('query', consultaSchema), async (c) => {
   return c.json({ tariffCode: tariff, year, month, seasons });
 });
 
-// ─────────────────────────────────────────────────────────
 // Sincronización manual de tarifas CFE
-// ─────────────────────────────────────────────────────────
 
 /**
  * Dispara una sincronización con el sitio de CFE y devuelve el resumen.
@@ -220,14 +218,12 @@ cfeRatesRoutes.post('/sync', async (c) => {
   }
 });
 
-// ─────────────────────────────────────────────────────────
 // Cuotas aplicables a los periodos de un recibo
 //
 // Resuelve, para cada periodo, qué temporada corresponde según el
 // `mesInicioVerano` de la localidad, y devuelve sus escalones. Es lo que
 // consume el motor de cálculo para cobrar con la tarifa escalonada real en
 // lugar de promediar pago/kWh.
-// ─────────────────────────────────────────────────────────
 
 const aplicablesSchema = z.object({
   tarifa: z.string().min(1),

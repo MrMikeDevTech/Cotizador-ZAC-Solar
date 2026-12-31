@@ -46,6 +46,25 @@ interface CargoCotizacionPdf {
 }
 
 /**
+ * Un renglón de inversor de la cotización. Una obra puede llevar varios
+ * (p. ej. un inversor de cadena más microinversores), así que el equipo de
+ * conversión es una lista, no un campo suelto.
+ *
+ * Solo se declara lo que los documentos necesitan: `clave` y `wattsMax`
+ * existen en el modelo real pero no se imprimen.
+ */
+export interface InversorCotizable {
+  /** Nombre de catálogo, "Marca, Modelo". */
+  nombre: string;
+  /** "Inversor" o "Microinversor"; cualquier otro valor se trata como "Inversor". */
+  tipoEquipo?: string;
+  cantidad: number;
+  /** Precio de catálogo por pieza. Solo se usa para repartir el importe del concepto. */
+  precioUnitario?: number;
+  orden?: number;
+}
+
+/**
  * Subconjunto de `Cotizacion` (vía Prisma, en `apps/backend`) que necesita
  * `construirCotizacionPdf`. Se define aquí, estructural, en vez de importar
  * el tipo de Prisma porque `packages/shared` no puede depender ni de Prisma
@@ -55,6 +74,14 @@ interface CargoCotizacionPdf {
 export interface CotizacionCotizable {
   panelNombre: string;
   cantPaneles: number;
+  /**
+   * Renglones de inversor en el orden en que se capturaron. Es la fuente de
+   * verdad; las tres columnas de abajo son el formato de un solo inversor de
+   * la versión anterior y guardan el primer renglón. Opcional porque una
+   * cotización anterior a la migración podría llegar sin lista: en ese caso se
+   * reconstruye un renglón con esas columnas (ver `resolverInversores`).
+   */
+  inversores?: InversorCotizable[];
   inversorNombre: string;
   cantInversores: number;
   /** "Inversor" o "Microinversor"; opcional para quien aún no lo pasa (se asume "Inversor"). */
@@ -149,39 +176,107 @@ function normalizar(texto: string): string {
 }
 
 /**
- * Resuelve cantidad y descripción de una línea de concepto.
+ * Renglones de inversor a imprimir, ordenados por `orden`.
  *
- * Heurístico y necesario: los `ConceptoCotizacion` capturados en el wizard
- * vienen de una plantilla ("Precio de paneles", "Precio de inversores"…),
- * pero al guardarse en BD se les asigna un id nuevo (uuid) que no conserva
- * ninguna relación con esa plantilla ni con el equipo elegido. La única
- * cantidad que sí sobrevive es el snapshot del equipo (`cantPaneles`,
- * `cantInversores`), así que se infiere la cantidad por el nombre del
- * concepto. Si el usuario lo renombra a algo que no contiene "panel" ni
- * "inversor", degrada a cantidad 1 sin romper el total — solo se pierde el
- * detalle de cantidad, no el dinero.
+ * Las cotizaciones guardadas antes de que el equipo de conversión fuera una
+ * lista no traen `inversores`: se reconstruye un único renglón con las
+ * columnas sueltas, que es exactamente lo que imprimían esas cotizaciones.
  */
-function resolverConceptoLinea(
+export function resolverInversores(cotizacion: CotizacionCotizable): InversorCotizable[] {
+  const lista = cotizacion.inversores ?? [];
+  if (lista.length === 0) {
+    return [
+      {
+        nombre: cotizacion.inversorNombre,
+        tipoEquipo: cotizacion.tipoEquipoInversor,
+        cantidad: cotizacion.cantInversores,
+      },
+    ];
+  }
+  return [...lista].sort((a, b) => (a.orden ?? 0) - (b.orden ?? 0));
+}
+
+/** "Microinversor marca **Hoymiles, HMS-2000**", como en la plantilla aprobada. */
+function descripcionInversor(inversor: InversorCotizable): string {
+  return `${normalizarTipoEquipoInversor(inversor.tipoEquipo)} marca **${inversor.nombre}**`;
+}
+
+/**
+ * Reparte `importe` en partes proporcionales a `pesos`, al centavo, de forma
+ * que la suma de las partes sea **exactamente** `redondear2(importe)`: el
+ * residuo de redondeo se acumula en la última. Es lo que permite partir el
+ * concepto de inversores en varias líneas sin tocar el invariante de que las
+ * líneas suman el total. Con todos los pesos en cero, reparte por igual.
+ */
+function repartirImporte(importe: number, pesos: number[]): number[] {
+  const total = redondear2(importe);
+  const sumaPesos = pesos.reduce((acc, peso) => acc + peso, 0);
+  const efectivos = sumaPesos > 0 ? pesos : pesos.map(() => 1);
+  const divisor = sumaPesos > 0 ? sumaPesos : efectivos.length;
+
+  const partes = efectivos.map((peso) => redondear2((total * peso) / divisor));
+  const residuo = redondear2(total - partes.reduce((acc, parte) => acc + parte, 0));
+  if (residuo !== 0 && partes.length > 0) {
+    partes[partes.length - 1] = redondear2(partes[partes.length - 1]! + residuo);
+  }
+  return partes;
+}
+
+/**
+ * Convierte un concepto en sus líneas de tabla (normalmente una; el concepto
+ * de inversores da una por renglón de equipo).
+ *
+ * La cantidad es heurística y necesaria: los `ConceptoCotizacion` capturados en
+ * el wizard vienen de una plantilla ("Precio de paneles", "Precio de
+ * inversores"…), pero al guardarse en BD se les asigna un id nuevo (uuid) que
+ * no conserva ninguna relación con esa plantilla ni con el equipo elegido. Lo
+ * único que sí sobrevive es el snapshot del equipo, así que se infiere por el
+ * nombre del concepto. Si el usuario lo renombra a algo que no contiene
+ * "panel" ni "inversor", degrada a una línea de cantidad 1 sin romper el total
+ * — solo se pierde el detalle de cantidad, no el dinero.
+ *
+ * **Reparto del importe entre varios inversores:** el concepto guarda un solo
+ * `costoBase` para todo el equipo de conversión, así que se divide entre los
+ * renglones en proporción a `cantidad × precioUnitario` (el peso que cada
+ * equipo tiene en ese costo). Se eligió repartir, y no imprimir un único
+ * renglón de importe con varias descripciones, porque la tabla tiene columna
+ * de Cantidad: con un solo renglón habría que sumar cantidades de equipos
+ * distintos y el precio dejaría de corresponder a lo que se lee en la línea.
+ * Si el catálogo no dejó precio unitario se reparte por cantidad, y si
+ * tampoco, por igual.
+ */
+function lineasDeConcepto(
   concepto: ConceptoCotizacionPdf,
   cotizacion: CotizacionCotizable
-): { descripcion: string; cantidad: number } {
+): LineaCotizacionPdf[] {
+  const importe = concepto.costoBase * (1 + concepto.margenPorcentaje / 100);
   const nombreNormalizado = normalizar(concepto.concepto);
 
   if (nombreNormalizado.includes('panel') && cotizacion.cantPaneles > 0) {
-    return {
-      descripcion: `Panel marca **${cotizacion.panelNombre}**`,
-      cantidad: cotizacion.cantPaneles,
-    };
+    return [
+      {
+        descripcion: `Panel marca **${cotizacion.panelNombre}**`,
+        cantidad: cotizacion.cantPaneles,
+        importe: redondear2(importe),
+      },
+    ];
   }
 
-  if (nombreNormalizado.includes('inversor') && cotizacion.cantInversores > 0) {
-    return {
-      descripcion: `${normalizarTipoEquipoInversor(cotizacion.tipoEquipoInversor)} marca **${cotizacion.inversorNombre}**`,
-      cantidad: cotizacion.cantInversores,
-    };
+  if (nombreNormalizado.includes('inversor')) {
+    const inversores = resolverInversores(cotizacion).filter((i) => i.cantidad > 0);
+    if (inversores.length > 0) {
+      const porPrecio = inversores.map((i) => i.cantidad * (i.precioUnitario ?? 0));
+      const pesos = porPrecio.some((p) => p > 0) ? porPrecio : inversores.map((i) => i.cantidad);
+      const partes = repartirImporte(importe, pesos);
+      return inversores.map((inversor, i) => ({
+        descripcion: descripcionInversor(inversor),
+        cantidad: inversor.cantidad,
+        importe: partes[i]!,
+      }));
+    }
   }
 
-  return { descripcion: concepto.concepto, cantidad: 1 };
+  return [{ descripcion: concepto.concepto, cantidad: 1, importe: redondear2(importe) }];
 }
 
 /**
@@ -197,9 +292,7 @@ function construirLineasDesglosadas(cotizacion: CotizacionCotizable): LineaCotiz
 
   const conceptosOrdenados = [...cotizacion.conceptos].sort((a, b) => a.orden - b.orden);
   for (const concepto of conceptosOrdenados) {
-    const { descripcion, cantidad } = resolverConceptoLinea(concepto, cotizacion);
-    const importe = concepto.costoBase * (1 + concepto.margenPorcentaje / 100);
-    lineas.push({ descripcion, cantidad, importe: redondear2(importe) });
+    lineas.push(...lineasDeConcepto(concepto, cotizacion));
   }
 
   if (cotizacion.estructuraPrecio > 0) {

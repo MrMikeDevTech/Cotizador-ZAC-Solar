@@ -3,45 +3,56 @@
 import React from 'react';
 import Card from './Card';
 import { panelesData, inversoresData } from '../../constants';
+import type { RenglonInversor } from '../../types';
 
 interface ResumenEquipoProps {
   panelKey?: string;
   cantPaneles?: number | '';
-  inversorKey?: string;
-  cantInversores?: number | '';
+  renglonesInversor?: RenglonInversor[];
   tamanoSistema?: number;
   produccion?: number;
   autoconsumo?: number;
   periodo?: string;
 }
 
+/** Los nombres del catálogo vienen como "Marca, Modelo". */
+function partirNombre(nombre: string, marcaPorDefecto: string) {
+  const partes = nombre.split(',');
+  return {
+    marca: partes[0]?.trim() || marcaPorDefecto,
+    modelo: partes[1]?.trim() || nombre,
+  };
+}
+
 export default function ResumenEquipo({
   panelKey = '',
   cantPaneles = 0,
-  inversorKey = '',
-  cantInversores = 0,
+  renglonesInversor = [],
   tamanoSistema = 0,
   produccion = 0,
   autoconsumo = 0,
   periodo = 'Bimestral',
 }: ResumenEquipoProps) {
   const panel = panelKey ? panelesData[panelKey] : undefined;
-  const inversor = inversorKey ? inversoresData[inversorKey] : undefined;
 
   const numPaneles = Number(cantPaneles) || 0;
-  const numInversores = Number(cantInversores) || 0;
 
-  // Extraer marca y modelo del panel
-  const nombrePanel = panel?.nombre || 'No seleccionado';
-  const partesPanel = nombrePanel.split(',');
-  const marcaPanel = partesPanel[0]?.trim() || 'Solar';
-  const modeloPanel = partesPanel[1]?.trim() || nombrePanel;
+  const { marca: marcaPanel, modelo: modeloPanel } = partirNombre(
+    panel?.nombre || 'No seleccionado',
+    'Solar'
+  );
 
-  // Extraer marca y modelo del inversor
-  const nombreInversor = inversor?.nombre || 'No seleccionado';
-  const partesInversor = nombreInversor.split(',');
-  const marcaInversor = partesInversor[0]?.trim() || 'Growatt';
-  const modeloInversor = partesInversor[1]?.trim() || nombreInversor;
+  // Un proyecto puede llevar varios equipos de conversión; se listan todos.
+  // Sin ninguno capturado se deja un renglón "No seleccionado", como antes.
+  const equipos = (renglonesInversor.length > 0 ? renglonesInversor : [null]).map((renglon, indice) => {
+    const data = renglon?.clave ? inversoresData[renglon.clave] : undefined;
+    return {
+      id: renglon?.id ?? `sin-inversor-${indice}`,
+      tipoEquipo: renglon?.tipoEquipo ?? 'Inversor',
+      cantidad: Number(renglon?.cantidad) || 0,
+      ...partirNombre(data?.nombre || 'No seleccionado', 'Growatt'),
+    };
+  });
 
   // Área estimada: ~2.795 m² por panel de alta potencia (ej. 600W+)
   const areaAprox = numPaneles > 0 ? (numPaneles * 2.795).toFixed(2) : '0';
@@ -88,22 +99,26 @@ export default function ResumenEquipo({
           </p>
         </div>
 
-        {/* COLUMNA 2: INVERSOR Y RENDIMIENTO */}
+        {/* COLUMNA 2: INVERSORES Y RENDIMIENTO */}
         <div className="space-y-2.5">
-          <p className="flex justify-between border-b border-gray-50 pb-1">
-            <strong className="text-gray-500 font-medium">Modelo de inversor:</strong>
-            <span className="font-semibold text-gray-800 text-right truncate max-w-[220px]" title={modeloInversor}>
-              {modeloInversor}
-            </span>
-          </p>
-          <p className="flex justify-between border-b border-gray-50 pb-1">
-            <strong className="text-gray-500 font-medium">Marca:</strong>
-            <span className="font-semibold text-gray-800">{marcaInversor}</span>
-          </p>
-          <p className="flex justify-between border-b border-gray-50 pb-1">
-            <strong className="text-gray-500 font-medium">Cantidad:</strong>
-            <span className="font-bold text-[#00388d]">{numInversores}</span>
-          </p>
+          {equipos.map((equipo) => (
+            <div key={equipo.id} className="space-y-2.5">
+              <p className="flex justify-between border-b border-gray-50 pb-1">
+                <strong className="text-gray-500 font-medium">Modelo de {equipo.tipoEquipo.toLowerCase()}:</strong>
+                <span className="font-semibold text-gray-800 text-right truncate max-w-[220px]" title={equipo.modelo}>
+                  {equipo.modelo}
+                </span>
+              </p>
+              <p className="flex justify-between border-b border-gray-50 pb-1">
+                <strong className="text-gray-500 font-medium">Marca:</strong>
+                <span className="font-semibold text-gray-800">{equipo.marca}</span>
+              </p>
+              <p className="flex justify-between border-b border-gray-50 pb-1">
+                <strong className="text-gray-500 font-medium">Cantidad:</strong>
+                <span className="font-bold text-[#00388d]">{equipo.cantidad}</span>
+              </p>
+            </div>
+          ))}
           <p className="flex justify-between">
             <strong className="text-gray-500 font-medium">Porcentaje de autoconsumo:</strong>
             <span className="font-bold text-[#2dd4bf] text-sm">

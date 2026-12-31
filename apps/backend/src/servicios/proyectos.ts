@@ -7,11 +7,34 @@ import {
   calcularROI,
   calcularTIR5Anos,
   generarCodigoAbreviado,
+  TIPO_EQUIPO_INVERSOR_POR_DEFECTO,
   type GuardarProyectoInput,
+  type InversorSeleccionado,
 } from '@cotizador/shared';
+import type { Inversor } from '../generated/prisma/client.ts';
 import { NoEncontradoError, ErrorApi } from '../errores.ts';
 
 type Cliente = PrismaClient | Prisma.TransactionClient;
+
+/**
+ * Resuelve la lista de inversores del Paso 3 contra el catálogo, conservando
+ * el orden del payload. Una clave que ya no existe (inversor borrado del
+ * catálogo entre que el asesor armó la cotización y la guardó) se descarta:
+ * no hay nada que congelar para ese renglón.
+ */
+async function resolverInversores(
+  tx: Cliente,
+  seleccionados: InversorSeleccionado[]
+): Promise<Array<{ catalogo: Inversor; seleccion: InversorSeleccionado }>> {
+  if (seleccionados.length === 0) return [];
+
+  const catalogo = await tx.inversor.findMany({ where: { clave: { in: seleccionados.map((s) => s.clave) } } });
+  const porClave = new Map(catalogo.map((inv) => [inv.clave, inv]));
+
+  return seleccionados
+    .map((seleccion) => ({ catalogo: porClave.get(seleccion.clave), seleccion }))
+    .filter((item): item is { catalogo: Inversor; seleccion: InversorSeleccionado } => item.catalogo !== undefined);
+}
 
 /** Campos del contacto que captura el Paso 1, sin el `codigo` (que no se recalcula). */
 function camposContacto(datosContacto: GuardarProyectoInput['datosContacto']) {
@@ -102,9 +125,7 @@ async function construirSnapshotCotizacion(
   const panel = payload.equipo.panelClave
     ? await tx.panel.findUnique({ where: { clave: payload.equipo.panelClave } })
     : null;
-  const inversor = payload.equipo.inversorClave
-    ? await tx.inversor.findUnique({ where: { clave: payload.equipo.inversorClave } })
-    : null;
+  const inversores = await resolverInversores(tx, payload.equipo.inversores);
   const estructura = payload.otrosCargos.estructuraId
     ? await tx.estructura.findUnique({ where: { id: payload.otrosCargos.estructuraId } })
     : null;
@@ -150,7 +171,7 @@ async function construirSnapshotCotizacion(
 
   return {
     panel,
-    inversor,
+    inversores,
     estructura,
     precioEstructuraAplicado,
     consumoPromedioKwh,
@@ -253,6 +274,11 @@ export async function guardarProyecto(
       })),
     });
 
+    // Las columnas inversor* de Cotizacion son el formato de un solo inversor
+    // de antes del selector múltiple; se siguen llenando con el primero de la
+    // lista para que un instalador anterior pueda revertirse sin perder datos.
+    const primerInversor = snapshot.inversores[0];
+
     const cotizacion = await tx.cotizacion.create({
       data: {
         proyectoId,
@@ -262,12 +288,12 @@ export async function guardarProyecto(
         panelNombre: snapshot.panel?.nombre ?? '',
         panelWatts: snapshot.panel?.watts ?? 0,
         cantPaneles: payload.equipo.cantPaneles,
-        inversorId: snapshot.inversor?.id,
-        inversorClave: snapshot.inversor?.clave ?? '',
-        inversorNombre: snapshot.inversor?.nombre ?? '',
-        inversorWattsMax: snapshot.inversor?.wattsMax ?? 0,
-        cantInversores: payload.equipo.cantInversores,
-        tipoEquipoInversor: payload.equipo.tipoEquipoInversor,
+        inversorId: primerInversor?.catalogo.id,
+        inversorClave: primerInversor?.catalogo.clave ?? '',
+        inversorNombre: primerInversor?.catalogo.nombre ?? '',
+        inversorWattsMax: primerInversor?.catalogo.wattsMax ?? 0,
+        cantInversores: primerInversor?.seleccion.cantidad ?? 0,
+        tipoEquipoInversor: primerInversor?.seleccion.tipoEquipo ?? TIPO_EQUIPO_INVERSOR_POR_DEFECTO,
         estructuraId: snapshot.estructura?.id,
         estructuraNombre: snapshot.estructura?.nombre ?? '',
         estructuraPrecio: snapshot.estructura ? snapshot.precioEstructuraAplicado : 0,
@@ -312,8 +338,20 @@ export async function guardarProyecto(
             orden,
           })),
         },
+        inversores: {
+          create: snapshot.inversores.map(({ catalogo, seleccion }, orden) => ({
+            inversorId: catalogo.id,
+            clave: catalogo.clave,
+            nombre: catalogo.nombre,
+            wattsMax: catalogo.wattsMax,
+            tipoEquipo: seleccion.tipoEquipo,
+            cantidad: seleccion.cantidad,
+            precioUnitario: catalogo.precioUnitario,
+            orden,
+          })),
+        },
       },
-      include: { conceptos: true, cargos: true },
+      include: { conceptos: true, cargos: true, inversores: { orderBy: { orden: 'asc' } } },
     });
 
     return obtenerProyectoHidratado(tx, proyectoId, cotizacion.id);
@@ -331,7 +369,11 @@ export async function obtenerProyectoHidratado(tx: Cliente, proyectoId: string, 
         where: cotizacionId ? { id: cotizacionId } : undefined,
         orderBy: { version: 'desc' },
         take: 1,
-        include: { conceptos: { orderBy: { orden: 'asc' } }, cargos: { orderBy: { orden: 'asc' } } },
+        include: {
+          conceptos: { orderBy: { orden: 'asc' } },
+          cargos: { orderBy: { orden: 'asc' } },
+          inversores: { orderBy: { orden: 'asc' } },
+        },
       },
     },
   });

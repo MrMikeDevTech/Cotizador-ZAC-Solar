@@ -238,20 +238,20 @@ export const PANELES_INICIALES: PanelData[] = [
 ];
 
 export const INVERSORES_INICIALES: InversorData[] = [
-  { clave: 'growatt_10k_2020', nombre: 'Growatt, MIN 10000 TL-X/2020', wattsMax: 14000, precioUnitario: 13500, activo: true, orden: 0 },
-  { clave: 'growatt_2500', nombre: 'Growatt, MIN 2500TL - X2', wattsMax: 3500, precioUnitario: 13500, activo: true, orden: 1 },
-  { clave: 'growatt_3000', nombre: 'Growatt, MIN 3000TL - X2', wattsMax: 4200, precioUnitario: 13500, activo: true, orden: 2 },
-  { clave: 'growatt_3600', nombre: 'Growatt, MIN 3600TL - X2', wattsMax: 4900, precioUnitario: 13500, activo: true, orden: 3 },
-  { clave: 'growatt_4200', nombre: 'Growatt, MIN 4200TL - X2', wattsMax: 5800, precioUnitario: 13500, activo: true, orden: 4 },
-  { clave: 'growatt_4600', nombre: 'Growatt, MIN 4600TL - X2', wattsMax: 6400, precioUnitario: 13500, activo: true, orden: 5 },
-  { clave: 'growatt_5000', nombre: 'Growatt, MIN 5000TL - X2', wattsMax: 7000, precioUnitario: 13500, activo: true, orden: 6 },
-  { clave: 'growatt_6000', nombre: 'Growatt, MIN 6000TL - X2', wattsMax: 8400, precioUnitario: 13500, activo: true, orden: 7 },
-  { clave: 'growatt_7000', nombre: 'Growatt, MIN 7000TL - X2', wattsMax: 9800, precioUnitario: 13500, activo: true, orden: 8 },
-  { clave: 'growatt_8000', nombre: 'Growatt, MIN 8000TL - X2', wattsMax: 11200, precioUnitario: 13500, activo: true, orden: 9 },
-  { clave: 'growatt_9000', nombre: 'Growatt, MIN 9000TL - X2', wattsMax: 12600, precioUnitario: 13500, activo: true, orden: 10 },
-  { clave: 'growatt_10k_x2', nombre: 'Growatt, MIN 10000TL - X2', wattsMax: 14000, precioUnitario: 13500, activo: true, orden: 11 },
-  { clave: 'growatt_mic_3300', nombre: 'Growatt, MIC 3300TL - X2', wattsMax: 4600, precioUnitario: 13500, activo: true, orden: 12 },
-  { clave: 'growatt_neo_2500m', nombre: 'Growatt, NEO 2500M - X2', wattsMax: 3500, precioUnitario: 13500, activo: true, orden: 13 },
+  { clave: 'growatt_10k_2020', nombre: 'Growatt, MIN 10000 TL-X/2020', wattsMax: 14000, precioUnitario: 13500, tipoEquipo: 'Inversor', activo: true, orden: 0 },
+  { clave: 'growatt_2500', nombre: 'Growatt, MIN 2500TL - X2', wattsMax: 3500, precioUnitario: 13500, tipoEquipo: 'Inversor', activo: true, orden: 1 },
+  { clave: 'growatt_3000', nombre: 'Growatt, MIN 3000TL - X2', wattsMax: 4200, precioUnitario: 13500, tipoEquipo: 'Inversor', activo: true, orden: 2 },
+  { clave: 'growatt_3600', nombre: 'Growatt, MIN 3600TL - X2', wattsMax: 4900, precioUnitario: 13500, tipoEquipo: 'Inversor', activo: true, orden: 3 },
+  { clave: 'growatt_4200', nombre: 'Growatt, MIN 4200TL - X2', wattsMax: 5800, precioUnitario: 13500, tipoEquipo: 'Inversor', activo: true, orden: 4 },
+  { clave: 'growatt_4600', nombre: 'Growatt, MIN 4600TL - X2', wattsMax: 6400, precioUnitario: 13500, tipoEquipo: 'Inversor', activo: true, orden: 5 },
+  { clave: 'growatt_5000', nombre: 'Growatt, MIN 5000TL - X2', wattsMax: 7000, precioUnitario: 13500, tipoEquipo: 'Inversor', activo: true, orden: 6 },
+  { clave: 'growatt_6000', nombre: 'Growatt, MIN 6000TL - X2', wattsMax: 8400, precioUnitario: 13500, tipoEquipo: 'Inversor', activo: true, orden: 7 },
+  { clave: 'growatt_7000', nombre: 'Growatt, MIN 7000TL - X2', wattsMax: 9800, precioUnitario: 13500, tipoEquipo: 'Inversor', activo: true, orden: 8 },
+  { clave: 'growatt_8000', nombre: 'Growatt, MIN 8000TL - X2', wattsMax: 11200, precioUnitario: 13500, tipoEquipo: 'Inversor', activo: true, orden: 9 },
+  { clave: 'growatt_9000', nombre: 'Growatt, MIN 9000TL - X2', wattsMax: 12600, precioUnitario: 13500, tipoEquipo: 'Inversor', activo: true, orden: 10 },
+  { clave: 'growatt_10k_x2', nombre: 'Growatt, MIN 10000TL - X2', wattsMax: 14000, precioUnitario: 13500, tipoEquipo: 'Inversor', activo: true, orden: 11 },
+  { clave: 'growatt_mic_3300', nombre: 'Growatt, MIC 3300TL - X2', wattsMax: 4600, precioUnitario: 13500, tipoEquipo: 'Microinversor', activo: true, orden: 12 },
+  { clave: 'growatt_neo_2500m', nombre: 'Growatt, NEO 2500M - X2', wattsMax: 3500, precioUnitario: 13500, tipoEquipo: 'Microinversor', activo: true, orden: 13 },
 ];
 
 export const ESTRUCTURAS_INICIALES: EstructuraInstalacion[] = [

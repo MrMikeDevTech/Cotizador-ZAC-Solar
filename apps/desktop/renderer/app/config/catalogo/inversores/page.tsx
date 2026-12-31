@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Plus, Edit2, Trash2 } from 'lucide-react';
+import { TIPOS_EQUIPO_INVERSOR, TIPO_EQUIPO_INVERSOR_POR_DEFECTO, type TipoEquipoInversor } from '@cotizador/shared';
 import { api } from '../../../../lib/api';
 import { useConfiguracion } from '../../../../lib/ConfiguracionContext';
 import { DataTable, type ColumnaTabla } from '../../../components/DataTable';
@@ -17,6 +18,7 @@ interface Inversor {
   nombre: string;
   wattsMax: number;
   precioUnitario: number;
+  tipoEquipo: TipoEquipoInversor;
 }
 
 interface FormInversor extends Omit<Inversor, 'id' | 'clave'> {}
@@ -25,7 +27,18 @@ const INVERSOR_VACIO: FormInversor = {
   nombre: 'Nuevo inversor',
   wattsMax: 5000,
   precioUnitario: 13500,
+  tipoEquipo: TIPO_EQUIPO_INVERSOR_POR_DEFECTO,
 };
+
+/** Igual que la heurística de la migración: "MICRO" en el nombre, o modelo (tras la primera coma) que arranca con "MIC"/"NEO". */
+function sugerirTipoEquipo(nombre: string): TipoEquipoInversor {
+  const mayus = nombre.toUpperCase();
+  const modelo = mayus.split(',')[1]?.trim() ?? '';
+  if (mayus.includes('MICRO') || modelo.startsWith('MIC') || modelo.startsWith('NEO')) {
+    return 'Microinversor';
+  }
+  return 'Inversor';
+}
 
 export default function ConfigInversores() {
   const [inversores, setInversores] = useState<Inversor[]>([]);
@@ -38,6 +51,8 @@ export default function ConfigInversores() {
   const [modalAbierto, setModalAbierto] = useState(false);
   const [inversorEditando, setInversorEditando] = useState<Inversor | null>(null);
   const [formulario, setFormulario] = useState<FormInversor>(INVERSOR_VACIO);
+  // Solo se autosugiere el tipo mientras se da de alta y el usuario no lo tocó a mano.
+  const [tipoTocadoManualmente, setTipoTocadoManualmente] = useState(false);
 
   const [confirmBorrar, setConfirmBorrar] = useState(false);
   const [inversorABorrar, setInversorABorrar] = useState<Inversor | null>(null);
@@ -66,10 +81,17 @@ export default function ConfigInversores() {
   const abrirEdicion = (inversor: Inversor | null) => {
     if (inversor) {
       setInversorEditando(inversor);
-      setFormulario({ nombre: inversor.nombre, wattsMax: inversor.wattsMax, precioUnitario: inversor.precioUnitario });
+      setFormulario({
+        nombre: inversor.nombre,
+        wattsMax: inversor.wattsMax,
+        precioUnitario: inversor.precioUnitario,
+        tipoEquipo: inversor.tipoEquipo,
+      });
+      setTipoTocadoManualmente(true);
     } else {
       setInversorEditando(null);
       setFormulario(INVERSOR_VACIO);
+      setTipoTocadoManualmente(false);
     }
     setModalAbierto(true);
   };
@@ -78,6 +100,7 @@ export default function ConfigInversores() {
     setModalAbierto(false);
     setInversorEditando(null);
     setFormulario(INVERSOR_VACIO);
+    setTipoTocadoManualmente(false);
   };
 
   const guardar = async () => {
@@ -139,6 +162,7 @@ export default function ConfigInversores() {
 
   const columnas: ColumnaTabla<Inversor>[] = [
     { clave: 'nombre', encabezado: 'Nombre', ordenable: true, anchoMin: '200px' },
+    { clave: 'tipoEquipo', encabezado: 'Tipo', ordenable: true },
     { clave: 'wattsMax', encabezado: 'Potencia Máxima (W)', ordenable: true },
     { clave: 'precioUnitario', encabezado: 'Precio Unitario (MXN)', ordenable: true },
     {
@@ -248,10 +272,36 @@ export default function ConfigInversores() {
             <input
               type="text"
               value={formulario.nombre}
-              onChange={(e) => setFormulario({ ...formulario, nombre: e.target.value })}
+              onChange={(e) => {
+                const nombre = e.target.value;
+                setFormulario((prev) => ({
+                  ...prev,
+                  nombre,
+                  tipoEquipo: !inversorEditando && !tipoTocadoManualmente ? sugerirTipoEquipo(nombre) : prev.tipoEquipo,
+                }));
+              }}
               className="w-full border-b border-gray-300 py-2 text-sm focus:outline-none focus:border-[#00388d]"
             />
             <p className="text-xs text-gray-400 mt-1">Nombre comercial del inversor</p>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-gray-700 mb-2">Tipo de equipo</label>
+            <select
+              value={formulario.tipoEquipo}
+              onChange={(e) => {
+                setTipoTocadoManualmente(true);
+                setFormulario({ ...formulario, tipoEquipo: e.target.value as TipoEquipoInversor });
+              }}
+              className="w-full border-b border-gray-300 py-2 text-sm focus:outline-none focus:border-[#00388d]"
+            >
+              {TIPOS_EQUIPO_INVERSOR.map((tipo) => (
+                <option key={tipo} value={tipo}>
+                  {tipo}
+                </option>
+              ))}
+            </select>
+            <p className="text-xs text-gray-400 mt-1">Se sugiere según el nombre; puedes cambiarlo manualmente</p>
           </div>
 
           <div>

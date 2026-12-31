@@ -1,3 +1,5 @@
+import type { TipoEquipoInversor } from '@cotizador/shared';
+
 export interface ConsumoPeriodo {
   inicioStr: string;
   terminoStr: string;
@@ -26,6 +28,21 @@ export interface InversorData {
   nombre: string;
   wattsMax: number;
   precioUnitario: number;
+  /** Decide en cuál de las dos listas del Paso 3 aparece este inversor. */
+  tipoEquipo: TipoEquipoInversor;
+}
+
+/**
+ * Un renglón del bloque de inversores del Paso 3. Una obra puede llevar varios
+ * (p. ej. un inversor de cadena más un microinversor), así que cada renglón
+ * trae su propio tipo de equipo.
+ */
+export interface RenglonInversor {
+  /** Solo para la `key` de React y para identificar el renglón al editarlo; no se guarda. */
+  id: string;
+  clave: string;
+  cantidad: number | '';
+  tipoEquipo: TipoEquipoInversor;
 }
 
 export interface PasoWizard {

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { TIPOS_EQUIPO_INVERSOR, TIPO_EQUIPO_INVERSOR_POR_DEFECTO } from './proyecto.ts';
 
 export const panelSchema = z.object({
   clave: z.string().min(1),
@@ -15,6 +16,7 @@ export const inversorSchema = z.object({
   nombre: z.string().min(1),
   wattsMax: z.number().positive(),
   precioUnitario: z.number().min(0),
+  tipoEquipo: z.enum(TIPOS_EQUIPO_INVERSOR).default(TIPO_EQUIPO_INVERSOR_POR_DEFECTO),
   activo: z.boolean().default(true),
   orden: z.number().default(0),
 });

@@ -66,16 +66,18 @@ export type {
   DatosCotizacionPdf,
 } from './types/cotizacionPdf.ts';
 
-export { construirCotizacionPdf } from './calculos/cotizacionPdf.ts';
+export { construirCotizacionPdf, resolverInversores } from './calculos/cotizacionPdf.ts';
 export type {
   EntradaCotizacionPdf,
   ProyectoCotizable,
   ContactoCotizable,
   CotizacionCotizable,
+  InversorCotizable,
 } from './calculos/cotizacionPdf.ts';
 
 export type {
   DatosCotizacionLargaPdf,
+  EquipoInversorPdf,
   FilaConsumoHistoricoPdf,
   FilaRetornoInversionPdf,
   GraficaPdf,

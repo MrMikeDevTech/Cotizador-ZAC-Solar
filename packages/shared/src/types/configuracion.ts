@@ -1,3 +1,5 @@
+import type { TipoEquipoInversor } from '../schemas/proyecto.ts';
+
 export interface PanelData {
   clave: string;
   nombre: string;
@@ -13,6 +15,8 @@ export interface InversorData {
   nombre: string;
   wattsMax: number;
   precioUnitario: number;
+  /** Lo marca el asesor en Configuración; decide en qué lista lo ofrece el Paso 3. */
+  tipoEquipo: TipoEquipoInversor;
   activo: boolean;
   orden: number;
 }

@@ -27,7 +27,7 @@ import { ErrorApi } from '../errores.ts';
  * Medido con un recibo real: la página completa deja ilegibles los importes
  * de la tabla de consumo (colores de fondo, gráficas y logotipos confunden a
  * Tesseract) y falla en detalles como `1B` → `15B`. Recortando la zona que
- * interesa, ampliándola (escala 5) y pasándola a grises, las 6 filas del
+ * interesa, ampliándola (escala 5) y pasándola a grises, las filas del
  * histórico salen exactas y el bloque del titular también. La página completa
  * queda como segundo intento, solo si los recortes no bastan.
  */
@@ -40,10 +40,23 @@ export interface TextoRecibo {
   origen: OrigenTexto;
 }
 
-/** Zonas del recibo CFE, como fracción del ancho/alto de la página: [x0, y0, x1, y1]. */
-const REGIONES_OCR: Array<[number, number, number, number]> = [
+/** Zona del recibo CFE, como fracción del ancho/alto de la página: [x0, y0, x1, y1]. */
+type RegionOcr = [number, number, number, number];
+
+/** Se buscan en todas las páginas: no se sabe cuál es la cara y cuál la vuelta. */
+const REGIONES_OCR: RegionOcr[] = [
   [0, 0.1, 0.47, 0.43], // titular, domicilio, servicio, tarifa, hilos, periodo
   [0.025, 0.045, 0.42, 0.265], // tabla "Consumo histórico"
+];
+
+/**
+ * Solo en la primera página: la lectura del periodo que se factura vive en la
+ * cara y no se repite en ningún otro lado, así que buscarla en las demás
+ * páginas solo encarecería el OCR.
+ */
+const REGIONES_PAGINA_1: RegionOcr[] = [
+  [0.03, 0.425, 0.75, 0.505], // renglón "Energía (kWh)" hasta la columna "Total periodo"
+  [0.57, 0.59, 0.99, 0.79], // recuadro "Desglose del importe a pagar"
 ];
 
 const ESCALA_RENDER = 5;
@@ -81,7 +94,7 @@ function rutaWorkerTesseract(): string {
   return rutaDesempaquetada(join(raiz, 'worker-script', 'node', 'index.js'));
 }
 
-// ── Capa de texto ────────────────────────────────────────────────────────
+// Capa de texto
 
 async function leerCapaDeTexto(bytes: Uint8Array): Promise<string[] | null> {
   try {
@@ -99,7 +112,7 @@ function capaDeTextoLegible(paginas: string[]): boolean {
   return analizarReciboCfe(paginas).datos.numeroServicio.length === 12;
 }
 
-// ── Tesseract: un solo worker, reutilizado y liberado por inactividad ───────
+// Tesseract: un solo worker, reutilizado y liberado por inactividad
 
 let workerPromesa: Promise<Worker> | null = null;
 let temporizadorInactividad: ReturnType<typeof setTimeout> | null = null;
@@ -173,7 +186,7 @@ function reconocer(imagen: Buffer): Promise<string> {
   return turno;
 }
 
-// ── PDFium (WASM): PDF → bitmap ──────────────────────────────────────────
+// PDFium (WASM): PDF → bitmap
 
 let pdfiumPromesa: Promise<PDFiumLibrary> | null = null;
 
@@ -198,7 +211,7 @@ interface Bitmap {
 }
 
 /** Recorta una zona (en fracciones de la página), la pasa a grises y la codifica como PNG. */
-function recortarAGrises(bitmap: Bitmap, [fx0, fy0, fx1, fy1]: [number, number, number, number]): Buffer {
+function recortarAGrises(bitmap: Bitmap, [fx0, fy0, fx1, fy1]: RegionOcr): Buffer {
   const x0 = Math.round(bitmap.width * fx0);
   const y0 = Math.round(bitmap.height * fy0);
   const ancho = Math.round(bitmap.width * fx1) - x0;
@@ -228,11 +241,12 @@ async function leerConOcr(bytes: Uint8Array): Promise<string[]> {
   try {
     for (const pagina of documento.pages()) {
       if (bitmaps.length >= MAX_PAGINAS) break;
+      const esPrimera = bitmaps.length === 0;
       const bitmap = await pagina.render({ scale: ESCALA_RENDER, render: 'bitmap' });
       bitmaps.push(bitmap as Bitmap);
 
       const textos: string[] = [];
-      for (const region of REGIONES_OCR) {
+      for (const region of esPrimera ? [...REGIONES_OCR, ...REGIONES_PAGINA_1] : REGIONES_OCR) {
         textos.push(await reconocer(recortarAGrises(bitmap as Bitmap, region)));
       }
       paginas.push(textos.join('\n'));
@@ -255,7 +269,7 @@ async function leerConOcr(bytes: Uint8Array): Promise<string[]> {
   return paginas;
 }
 
-// ── Entrada principal ────────────────────────────────────────────────────
+// Entrada principal
 
 /**
  * Texto de un recibo CFE en PDF (capa de texto si es legible; OCR si no).

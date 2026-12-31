@@ -70,6 +70,17 @@ describe('paginarLineas', () => {
     expect(paginas[paginas.length - 1]?.lineas.length).toBeLessThanOrEqual(CAPACIDAD_ULTIMA_CONTINUA);
   });
 
+  test('una cotización típica con tres inversores ya no cabe en una hoja y se reparte entera', () => {
+    // 4 conceptos (uno de ellos, el de inversores, ahora son 3 líneas) +
+    // estructura = 8 filas. Las capacidades son por fila y no cambian con el
+    // número de inversores: lo único que pasa es que el documento crece de
+    // hoja, y lo que no se admite es que una fila se pierda.
+    const paginas = paginarLineas(lineasDePrueba(8));
+    expect(paginas.length).toBeGreaterThan(1);
+    expect(paginas.flatMap((p) => p.lineas)).toEqual(lineasDePrueba(8));
+    expect(paginas[0]?.lineas.length).toBeLessThanOrEqual(CAPACIDAD_PRIMERA_CONTINUA);
+  });
+
   test('el orden de las líneas se conserva a través de las páginas', () => {
     const entrada = lineasDePrueba(30);
     const paginas = paginarLineas(entrada);

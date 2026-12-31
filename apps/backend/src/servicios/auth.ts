@@ -43,9 +43,7 @@ export const SESION_DURACION_MS = 365 * DIA_MS;
  */
 const UMBRAL_RENOVACION_MS = DIA_MS;
 
-// ─────────────────────────────────────────────────────────
 // Hashing de contraseñas
-// ─────────────────────────────────────────────────────────
 
 /**
  * Genera salt + hash para una contraseña nueva. Usa scrypt asíncrono
@@ -88,9 +86,7 @@ export async function simularVerificacionPassword(password: string): Promise<voi
   await verificarPassword(password, salt, hash);
 }
 
-// ─────────────────────────────────────────────────────────
 // Tokens de sesión
-// ─────────────────────────────────────────────────────────
 
 /** Token de sesión: 32 bytes aleatorios en hex. Se entrega al cliente una sola vez. */
 export function generarToken(): string {
@@ -193,10 +189,8 @@ export async function invalidarOtrasSesiones(tx: Cliente, usuarioId: string, tok
   });
 }
 
-// ─────────────────────────────────────────────────────────
 // Invariantes de administrador — núcleo de las reglas, nunca repartidas
 // por los handlers de rutas.
-// ─────────────────────────────────────────────────────────
 
 /** Cuenta administradores activos (no borrados). `excluirId` sirve para simular "qué pasaría si X dejara de serlo". */
 export async function contarAdminsActivos(tx: Cliente, excluirId?: string): Promise<number> {
@@ -282,10 +276,8 @@ export async function cambiarRolUsuario(
   return aUsuarioSesion(actualizado);
 }
 
-// ─────────────────────────────────────────────────────────
 // Rate limit de login — Map en memoria, suficiente para una app de
 // escritorio de un solo proceso.
-// ─────────────────────────────────────────────────────────
 
 const INTENTOS_MAXIMOS = 10;
 const VENTANA_INTENTOS_MS = 15 * 60 * 1000;

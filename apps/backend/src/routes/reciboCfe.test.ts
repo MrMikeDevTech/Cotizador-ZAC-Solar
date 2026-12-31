@@ -144,14 +144,24 @@ describe('POST /api/cotizacion/parsear-recibo-cfe', () => {
       assert.equal(datos.localidad, 'Ixtapa');
       assert.equal(datos.estado, 'Nayarit');
       assert.equal(datos.periodo, 'Bimestral');
-      assert.equal(datos.fechaInicio, '2026-06-12');
+      assert.deepEqual(datos.periodoFacturado, { inicio: '2026-08-13', termino: '2026-10-13' });
+
+      // El histórico de la vuelta arranca en el periodo anterior: el primer
+      // renglón es el que se está facturando, leído de la cara del recibo.
+      assert.equal(datos.fechaInicio, '2026-08-13');
+      assert.deepEqual(datos.consumosHistoricos[0], {
+        inicio: '2026-08-13',
+        termino: '2026-10-13',
+        kwh: 545,
+        importe: 4641.66,
+      });
       assert.deepEqual(
         datos.consumosHistoricos.map((c: { kwh: number }) => c.kwh),
-        [1741, 1584, 1320, 1252, 1491, 1494]
+        [545, 1741, 1584, 1320, 1252, 1491]
       );
       assert.deepEqual(
         datos.consumosHistoricos.map((c: { importe: number }) => c.importe),
-        [12908, 11993, 10611, 9290, 10495, 10473]
+        [4641.66, 12908, 11993, 10611, 9290, 10495]
       );
       assert.deepEqual(advertencias, []);
     }

@@ -79,15 +79,7 @@
   }
 }
 
-/* ---------------------------------------------------------------------------
- * Impresión / generación de PDF
- *
- * Lo usa la vista `/documentos/imprimir`, que Electron carga en una ventana
- * oculta para pasarla por `webContents.printToPDF()` (ver electron/main.ts,
- * canal IPC "generar-pdf"). Ese lado manda `preferCSSPageSize: true` y
- * márgenes 0, así que el tamaño y los márgenes reales del papel se deciden
- * AQUÍ y se pueden ajustar sin recompilar Electron.
- * ------------------------------------------------------------------------ */
+/* Impresión / generación de PDF */
 
 @page {
   size: letter;
@@ -130,15 +122,7 @@
   break-inside: avoid;
 }
 
-/* ---------------------------------------------------------------------------
- * Fuentes del documento de cotización, autoalojadas.
- *
- * Van en `public/fonts/` y no por `next/font/google` a propósito: esa API
- * descarga en tiempo de compilación, lo que exigiría internet para generar el
- * instalador. Con los woff2 versionados, ni compilar ni ejecutar tocan la red.
- * `font-display: swap` evita que el texto quede invisible si una fuente
- * fallara: el PDF saldría con la familia de respaldo en vez de en blanco.
- * ------------------------------------------------------------------------ */
+/* Fuentes del documento de cotización, autoalojadas */
 @font-face {
   font-family: 'Playfair Display';
   font-style: normal;

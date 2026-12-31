@@ -1,7 +1,7 @@
 'use client';
 
 import { useState } from 'react';
-import type { GuardarProyectoPayload, TipoEquipoInversor } from '@cotizador/shared';
+import type { GuardarProyectoPayload, InversorSeleccionado } from '@cotizador/shared';
 import { api } from '../../../../lib/api';
 import type {
   DatosContacto,
@@ -33,9 +33,7 @@ export interface DatosParaGuardar {
   consumos: ConsumoPeriodo[];
   panelKey: string;
   cantPaneles: number | '';
-  inversorKey: string;
-  cantInversores: number | '';
-  tipoEquipoInversor: TipoEquipoInversor;
+  inversores: InversorSeleccionado[];
   estructuraSeleccionadaId: string | null;
   metodoPrecio: MetodoPrecio;
   metodoPago: string;
@@ -76,9 +74,7 @@ function construirPayload(datos: DatosParaGuardar, faseSlug: string): GuardarPro
     equipo: {
       panelClave: datos.panelKey,
       cantPaneles: Number(datos.cantPaneles) || 0,
-      inversorClave: datos.inversorKey,
-      cantInversores: Number(datos.cantInversores) || 0,
-      tipoEquipoInversor: datos.tipoEquipoInversor,
+      inversores: datos.inversores,
     },
     otrosCargos: {
       estructuraId: datos.estructuraSeleccionadaId,

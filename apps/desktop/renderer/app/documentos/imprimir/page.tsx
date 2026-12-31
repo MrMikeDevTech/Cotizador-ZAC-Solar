@@ -6,6 +6,7 @@ import {
   construirCotizacionPdf,
   construirDatosCartaPoder,
   fechaCartaPoder,
+  resolverInversores,
   type ContactoCotizable,
   type EmpresaPdf,
   type ProyectoCotizable,
@@ -192,6 +193,10 @@ export default function ImprimirDocumento() {
  * (`ProyectoCotizable`, en `@cotizador/shared`). Solo se llama cuando ya se
  * comprobó que hay una cotización vigente (`sinCotizacionVigente === false`),
  * así que el `[0]` es seguro.
+ *
+ * La cotización va tal cual, incluida su lista `inversores`: el respaldo a las
+ * columnas sueltas cuando esa lista no viene lo resuelve `resolverInversores`
+ * en `@cotizador/shared`, para no duplicar aquí una regla de negocio.
  */
 function adaptarProyectoCotizable(proyecto: ProyectoImpreso): ProyectoCotizable {
   const cotizacion = proyecto.cotizaciones[0];
@@ -330,8 +335,13 @@ function DocumentoLegal({
       </p>
       {cotizacion && (
         <p>
-          Equipo: {cotizacion.cantPaneles} × {cotizacion.panelNombre}, {cotizacion.cantInversores} ×{' '}
-          {cotizacion.inversorNombre}.
+          Equipo: {cotizacion.cantPaneles} × {cotizacion.panelNombre}
+          {resolverInversores(cotizacion).map((inversor) => (
+            <span key={inversor.orden ?? inversor.nombre}>
+              , {inversor.cantidad} × {inversor.nombre}
+            </span>
+          ))}
+          .
           <br />
           Monto total: $
           {cotizacion.granTotal.toLocaleString('es-MX', { minimumFractionDigits: 2 })}{' '}

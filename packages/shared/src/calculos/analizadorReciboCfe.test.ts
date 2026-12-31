@@ -3,11 +3,11 @@ import { analizarReciboCfe, reciboReconocido, separarNombreTitular } from './ana
 
 /**
  * Texto con la misma estructura que devuelve el OCR del recibo CFE real
- * (columna izquierda de la página 1 y tabla de la página 2), pero con datos
+ * (recortes de la página 1 y tabla de la página 2), pero con datos
  * **ficticios**: el recibo de ejemplo del repositorio trae nombre y número de
  * servicio de una persona real y no debe copiarse a tests que se suben a git.
  */
-const PAGINA_1 = `GARCIA LOPEZ ANA MARIA                yr
+const IZQUIERDA_1 = `GARCIA LOPEZ ANA MARIA                yr
 CALLE REFORMA 120
 ESQUINA
 TEPIC CENTROC.P.63000
@@ -21,6 +21,29 @@ TARIFA:1BNO. MEDIDOR:5GRR02
 MULTIPLICADOR:1
 NO HILOS:1
 PERIODO FACTURADO:13 AGO 26-13 OCT 26`;
+
+/** Recorte de la tabla de lecturas: la del periodo que se factura. */
+const LECTURAS_1 = `Concepto      Lectura actual      Lectura anterior      Total      Precio
+Medida MM Estimada HEM Medida AI Estimada ME             periodo         (MXN)
+
+Energía (kWh)        545             0             545
+Básico                               250            1.016`;
+
+/** Recorte del recuadro "Desglose del importe a pagar". */
+const DESGLOSE_1 = `Desglose del Importe a pagar
+Concepto                     Importe (MXN)
+Energía                           4,001.43
+IVA 16%                             640.23
+Fac. del Periodo                  4,641.66
+Deposito                            227.00
+Adeudo Anterior                  12,908.00
+Su Pago                         -12,908.00
+Total                             4,868.66`;
+
+const PAGINA_1 = [IZQUIERDA_1, LECTURAS_1, DESGLOSE_1].join('\n');
+
+/** Lo que se factura este periodo, tal como queda en `consumosHistoricos[0]`. */
+const PERIODO_ACTUAL = { inicio: '2026-08-13', termino: '2026-10-13', kwh: 545, importe: 4641.66 };
 
 const PAGINA_2 = `del 12 JUN 26 al 13 AGO 26                  1741         $12,908.00        $12,908.00
 del 13 ABR 26 al 12 JUN 26                  1584         $11,993.00        $11,993.00
@@ -51,25 +74,20 @@ describe('analizarReciboCfe — recibo estándar', () => {
     expect(estandar().datos.nombreProyecto).toBe('Garcia Lopez Ana Maria - Tepic');
   });
 
-  test('toma estrictamente los 6 periodos más recientes del histórico, en orden', () => {
+  test('encabeza el histórico con el periodo facturado y lo completa con 5 de la tabla', () => {
     const { datos } = estandar();
     expect(datos.consumosHistoricos).toHaveLength(6);
-    expect(datos.consumosHistoricos.map((c) => c.kwh)).toEqual([1741, 1584, 1320, 1252, 1491, 1494]);
+    expect(datos.consumosHistoricos[0]).toEqual(PERIODO_ACTUAL);
+    expect(datos.consumosHistoricos.map((c) => c.kwh)).toEqual([545, 1741, 1584, 1320, 1252, 1491]);
     expect(datos.consumosHistoricos.map((c) => c.importe)).toEqual([
-      12908, 11993, 10611, 9290, 10495, 10473,
+      4641.66, 12908, 11993, 10611, 9290, 10495,
     ]);
-    expect(datos.consumosHistoricos[0]).toEqual({
-      inicio: '2026-06-12',
-      termino: '2026-08-13',
-      kwh: 1741,
-      importe: 12908,
-    });
   });
 
-  test('deduce el periodo bimestral y la fecha de inicio del periodo más reciente', () => {
+  test('deduce el periodo bimestral y la fecha de inicio del periodo facturado', () => {
     const { datos } = estandar();
     expect(datos.periodo).toBe('Bimestral');
-    expect(datos.fechaInicio).toBe('2026-06-12');
+    expect(datos.fechaInicio).toBe('2026-08-13');
   });
 
   test('lee el periodo facturado vigente', () => {
@@ -228,26 +246,38 @@ ${PAGINA_1.replace('yr', '$4,868')}`;
 
 describe('analizarReciboCfe — histórico', () => {
   test('menos de 6 periodos: avisa cuántos se leyeron', () => {
-    const tres = PAGINA_2.split('\n').slice(0, 3).join('\n');
-    const { datos, advertencias } = analizarReciboCfe([PAGINA_1, tres]);
+    const dos = PAGINA_2.split('\n').slice(0, 2).join('\n');
+    const { datos, advertencias } = analizarReciboCfe([PAGINA_1, dos]);
     expect(datos.consumosHistoricos).toHaveLength(3);
     expect(advertencias.some((a) => a.includes('3 de 6'))).toBe(true);
   });
 
   test('recibo mensual: periodos de ~30 días', () => {
+    const cara = PAGINA_1.replace(
+      'PERIODO FACTURADO:13 AGO 26-13 OCT 26',
+      'PERIODO FACTURADO:13 OCT 26-13 NOV 26'
+    );
     const mensual = `del 13 SEP 26 al 13 OCT 26   310   $900.00   $900.00
 del 13 AGO 26 al 13 SEP 26   295   $850.00   $850.00
 del 13 JUL 26 al 13 AGO 26   301   $870.00   $870.00`;
-    const { datos } = analizarReciboCfe([PAGINA_1, mensual]);
+    const { datos } = analizarReciboCfe([cara, mensual]);
     expect(datos.periodo).toBe('Mensual');
-    expect(datos.fechaInicio).toBe('2026-09-13');
+    expect(datos.fechaInicio).toBe('2026-10-13');
+  });
+
+  test('si la tabla ya trajera el periodo facturado no se duplica', () => {
+    const conActual = `del 13 AGO 26 al 13 OCT 26   545   $4,641.66   $4,641.66
+${PAGINA_2}`;
+    const { datos } = analizarReciboCfe([PAGINA_1, conActual]);
+    expect(datos.consumosHistoricos[0]).toEqual(PERIODO_ACTUAL);
+    expect(datos.consumosHistoricos.filter((c) => c.termino === '2026-10-13')).toHaveLength(1);
   });
 
   test('tolera fechas pegadas y "S" en lugar de "$" (errores típicos del OCR)', () => {
     const sucio = `del 15DIC 25 al 12 FEB 26   1252   S9,290.00   S9,290.00
 del 14 OCT25 al 15 DIC 25   1491   $10,495.00   $10,495.00`;
     const { datos } = analizarReciboCfe([PAGINA_1, sucio]);
-    expect(datos.consumosHistoricos.map((c) => [c.inicio, c.kwh, c.importe])).toEqual([
+    expect(datos.consumosHistoricos.slice(1).map((c) => [c.inicio, c.kwh, c.importe])).toEqual([
       ['2025-12-15', 1252, 9290],
       ['2025-10-14', 1491, 10495],
     ]);
@@ -259,6 +289,57 @@ del 01 ENE 26 al 12 FEB 26   1584   $11,993.00   $11,993.00`;
     const { advertencias } = analizarReciboCfe([PAGINA_1, roto]);
     expect(advertencias.some((a) => a.includes('no coinciden'))).toBe(true);
     expect(advertencias.some((a) => a.includes('no son continuos'))).toBe(true);
+  });
+});
+
+describe('analizarReciboCfe — periodo facturado de la cara', () => {
+  test('lee kWh de "Total periodo" aunque el medidor traiga lectura anterior', () => {
+    const conLecturas = PAGINA_1.replace(
+      'Energía (kWh)        545             0             545',
+      'Energía (kWh)      12,545        12,000           545'
+    );
+    const { datos, advertencias } = analizarReciboCfe([conLecturas, PAGINA_2]);
+    expect(datos.consumosHistoricos[0]).toEqual(PERIODO_ACTUAL);
+    expect(advertencias).toEqual([]);
+  });
+
+  test('tolera el OCR sucio en la lectura y en "Fac. del Periodo"', () => {
+    const sucio = PAGINA_1.replace(
+      'Energía (kWh)        545             0             545',
+      'Energia ( kWh )      545             O             545'
+    ).replace('Fac. del Periodo                  4,641.66', 'Fac, del Perlodo     S 4,641.66');
+    const { datos } = analizarReciboCfe([sucio, PAGINA_2]);
+    expect(datos.consumosHistoricos[0]).toEqual(PERIODO_ACTUAL);
+  });
+
+  test('sin lectura en la cara se conservan los 6 de la tabla y se avisa', () => {
+    const sinLectura = PAGINA_1.replace('Energía (kWh)        545             0             545', '');
+    const { datos, advertencias } = analizarReciboCfe([sinLectura, PAGINA_2]);
+    expect(datos.consumosHistoricos).toHaveLength(6);
+    expect(datos.consumosHistoricos[0]).toEqual({
+      inicio: '2026-06-12',
+      termino: '2026-08-13',
+      kwh: 1741,
+      importe: 12908,
+    });
+    expect(datos.fechaInicio).toBe('2026-06-12');
+    expect(advertencias.some((a) => a.includes('Energía (kWh)') && a.includes('2026-08-13'))).toBe(true);
+  });
+
+  test('sin "Fac. del Periodo" tampoco se inventa el importe', () => {
+    const sinImporte = PAGINA_1.replace('Fac. del Periodo                  4,641.66', '');
+    const { datos, advertencias } = analizarReciboCfe([sinImporte, PAGINA_2]);
+    expect(datos.consumosHistoricos[0]!.termino).toBe('2026-08-13');
+    expect(advertencias.some((a) => a.includes('Fac. del Periodo'))).toBe(true);
+  });
+
+  test('sin periodo facturado legible se avisa y el histórico queda como antes', () => {
+    const sinPeriodo = PAGINA_1.replace('PERIODO FACTURADO:13 AGO 26-13 OCT 26', '');
+    const { datos, advertencias } = analizarReciboCfe([sinPeriodo, PAGINA_2]);
+    expect(datos.periodoFacturado).toBeNull();
+    expect(datos.consumosHistoricos).toHaveLength(6);
+    expect(datos.fechaInicio).toBe('2026-06-12');
+    expect(advertencias.some((a) => a.includes('periodo facturado'))).toBe(true);
   });
 });
 

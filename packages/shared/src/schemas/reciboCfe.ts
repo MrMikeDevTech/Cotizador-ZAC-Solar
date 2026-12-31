@@ -47,9 +47,15 @@ export const reciboCfeParseadoSchema = z.object({
   periodoFacturado: z.object({ inicio: z.string(), termino: z.string() }).nullable(),
   /** Deducido de la duración de los periodos del histórico. */
   periodo: z.enum(['Bimestral', 'Mensual']).nullable(),
-  /** Inicio del periodo más reciente del histórico (`YYYY-MM-DD`); lo usa el Paso 2. */
+  /** Inicio de `consumosHistoricos[0]` (`YYYY-MM-DD`); lo usa el Paso 2. */
   fechaInicio: z.string(),
-  /** Los 6 periodos más recientes del histórico, del más reciente al más antiguo. */
+  /**
+   * Los 6 periodos más recientes, del más reciente al más antiguo. La tabla de
+   * consumo histórico de la vuelta arranca en el periodo *anterior*, así que el
+   * primero es el periodo facturado, leído de la cara (kWh del renglón
+   * "Energía (kWh)" e importe de "Fac. del Periodo"). Si la cara no se pudo
+   * leer, son los 6 de la tabla y hay advertencia.
+   */
   consumosHistoricos: z.array(consumoReciboCfeSchema).max(6),
 });
 
