@@ -10,7 +10,11 @@ import {
   LISTA_ESTRUCTURAS as estructurasDefecto,
   CONCEPTOS_COTIZACION_DEFECTO as conceptosDefecto,
 } from '../app/proyectos/nuevo/constants';
-import { FACTORES_CALCULO_DEFECTO as factoresDefecto, TARIFAS_INICIALES as tarifasDefecto } from '@cotizador/shared';
+import {
+  FACTORES_CALCULO_DEFECTO as factoresDefecto,
+  TARIFAS_INICIALES as tarifasDefecto,
+  normalizarTipoEquipoInversor,
+} from '@cotizador/shared';
 import { api } from './api';
 import { useSesion } from './SesionContext';
 
@@ -62,7 +66,7 @@ const ConfiguracionContext = createContext<ValorConfiguracion>({
 });
 
 interface PanelApi { id: string; clave: string; nombre: string; watts: number; factorBifacial: number; precioUnitario: number; }
-interface InversorApi { id: string; clave: string; nombre: string; wattsMax: number; precioUnitario: number; }
+interface InversorApi { id: string; clave: string; nombre: string; wattsMax: number; precioUnitario: number; tipoEquipo?: string; }
 interface EstructuraApi { id: string; nombre: string; precio: number; }
 interface ConceptoApi { id: string; concepto: string; costoBase: number; margenPorcentaje: number; }
 
@@ -158,6 +162,7 @@ export function ConfiguracionProvider({ children }: { children: ReactNode }) {
             nombre: inv.nombre,
             wattsMax: inv.wattsMax,
             precioUnitario: inv.precioUnitario,
+            tipoEquipo: normalizarTipoEquipoInversor(inv.tipoEquipo),
           };
         }
 

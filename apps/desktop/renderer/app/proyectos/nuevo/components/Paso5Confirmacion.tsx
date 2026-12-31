@@ -30,6 +30,7 @@ import {
   ConceptoCotizacion,
   EstructuraInstalacion,
   CargoEditable,
+  RenglonInversor,
   TipoMoneda,
 } from '../types';
 
@@ -50,8 +51,7 @@ export interface Paso5ConfirmacionProps {
   // Datos Paso 3: Equipo
   panelKey?: string;
   cantPaneles?: number | '';
-  inversorKey?: string;
-  cantInversores?: number | '';
+  renglonesInversor?: RenglonInversor[];
   tamanoSistema?: number;
   produccion?: number;
   autoconsumo?: number;
@@ -104,8 +104,7 @@ export default function Paso5Confirmacion({
   pagoPromedioCFE = 0,
   panelKey = '',
   cantPaneles = 0,
-  inversorKey = '',
-  cantInversores = 0,
+  renglonesInversor = [],
   tamanoSistema = 0,
   produccion = 0,
   autoconsumo = 0,
@@ -179,8 +178,7 @@ export default function Paso5Confirmacion({
       <ResumenEquipo
         panelKey={panelKey}
         cantPaneles={cantPaneles}
-        inversorKey={inversorKey}
-        cantInversores={cantInversores}
+        renglonesInversor={renglonesInversor}
         tamanoSistema={tamanoSistema}
         produccion={produccion}
         autoconsumo={autoconsumo}
@@ -276,7 +274,7 @@ export default function Paso5Confirmacion({
         proyectoId={proyectoId}
         granTotalActual={granTotal}
         panelClave={panelKey}
-        inversorClave={inversorKey}
+        inversorClave={renglonesInversor[0]?.clave ?? ''}
         nombreProyecto={nombreProyecto}
         guardando={guardando}
         errorGuardado={errorGuardado}

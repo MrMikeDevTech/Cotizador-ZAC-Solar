@@ -41,7 +41,7 @@ export default function ModalCargosEditables({
   }, [isOpen, cargosEditables]);
 
   const handleAgregarCargo = (): void => {
-    setBorrador((prev) => [...prev, { id: Date.now().toString(), nombre: '', monto: 0 }]);
+    setBorrador((prev) => [...prev, { id: crypto.randomUUID(), nombre: '', monto: 0 }]);
   };
 
   const handleEliminarCargo = (id: string): void => {

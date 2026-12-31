@@ -36,9 +36,7 @@ const eventoSchema = z.object({
 
 const eventoUpdateSchema = eventoSchema.partial();
 
-// ─────────────────────────────────────────────────────────
 // Vista unificada: eventos + tareas con vencimiento + proyectos creados
-// ─────────────────────────────────────────────────────────
 
 agendaRoutes.get('/', zValidator('query', rangoSchema), async (c) => {
   const prisma = c.get('prisma');
@@ -101,9 +99,7 @@ agendaRoutes.get('/', zValidator('query', rangoSchema), async (c) => {
   return c.json(items);
 });
 
-// ─────────────────────────────────────────────────────────
 // CRUD de EventoAgenda
-// ─────────────────────────────────────────────────────────
 
 agendaRoutes.post('/', zValidator('json', eventoSchema), async (c) => {
   const prisma = c.get('prisma');

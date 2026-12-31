@@ -4,9 +4,10 @@ import type {
   ContactoCotizable,
   CotizacionCotizable,
   EntradaCotizacionPdf,
+  InversorCotizable,
   ProyectoCotizable,
 } from './cotizacionPdf.ts';
-import type { EmpresaPdf } from '../types/cotizacionPdf.ts';
+import type { EmpresaPdf, LineaCotizacionPdf } from '../types/cotizacionPdf.ts';
 
 const CONTACTO_BASE: ContactoCotizable = {
   nombre: 'Juan',
@@ -272,6 +273,134 @@ describe('construirCotizacionPdf — cantidades heurísticas', () => {
     expect(resultado.lineas[0]!.cantidad).toBe(1);
     expect(resultado.lineas[0]!.descripcion).toBe('Paquete integral del sistema');
     expect(sumaLineas(resultado.lineas)).toBeCloseTo(resultado.total, 2);
+  });
+});
+
+describe('construirCotizacionPdf — varios inversores', () => {
+  /** Los tres renglones del caso real: un inversor de cadena + dos de microinversores. */
+  const TRES: InversorCotizable[] = [
+    { nombre: 'Growatt, MIC 3300TL - X2', tipoEquipo: 'Inversor', cantidad: 1, precioUnitario: 7000, orden: 0 },
+    { nombre: 'Hoymiles, HMS-2000', tipoEquipo: 'Microinversor', cantidad: 4, precioUnitario: 1200, orden: 1 },
+    { nombre: 'APsystems, DS3-L', tipoEquipo: 'Microinversor', cantidad: 2, precioUnitario: 600, orden: 2 },
+  ];
+
+  const conInversores = (inversores: InversorCotizable[]) =>
+    construirCotizacionPdf(
+      entradaBase({ proyecto: proyectoBase(cotizacionBase({ inversores })) })
+    );
+
+  const lineasDeInversor = (lineas: LineaCotizacionPdf[]) =>
+    lineas.filter((l) => / marca \*\*/.test(l.descripcion) && !l.descripcion.startsWith('Panel'));
+
+  test.each([1, 2, 3])('%i inversores producen %i líneas y la suma sigue cuadrando', (n) => {
+    const resultado = conInversores(TRES.slice(0, n));
+    expect(lineasDeInversor(resultado.lineas)).toHaveLength(n);
+    expect(Math.round(sumaLineas(resultado.lineas) * 100) / 100).toBe(resultado.total);
+  });
+
+  test('cada renglón imprime SU tipo de equipo, no el de la cotización', () => {
+    // La columna vieja dice "Inversor" porque guarda el primer renglón; el
+    // microinversor no debe heredarlo.
+    const cotizacion = cotizacionBase({ inversores: TRES, tipoEquipoInversor: 'Inversor' });
+    const resultado = construirCotizacionPdf(entradaBase({ proyecto: proyectoBase(cotizacion) }));
+
+    expect(lineasDeInversor(resultado.lineas).map((l) => l.descripcion)).toEqual([
+      'Inversor marca **Growatt, MIC 3300TL - X2**',
+      'Microinversor marca **Hoymiles, HMS-2000**',
+      'Microinversor marca **APsystems, DS3-L**',
+    ]);
+  });
+
+  test('cada línea lleva la cantidad de su propio renglón', () => {
+    const resultado = conInversores(TRES);
+    expect(lineasDeInversor(resultado.lineas).map((l) => l.cantidad)).toEqual([1, 4, 2]);
+  });
+
+  test('el importe del concepto se reparte por cantidad × precio unitario', () => {
+    // 13,000 del concepto repartidos entre 7,000 + 4,800 + 1,200 = 13,000 de
+    // peso: 7,000 → 7,000; 4,800 → 4,800; 1,200 → 1,200.
+    const importes = lineasDeInversor(conInversores(TRES).lineas).map((l) => l.importe);
+    expect(importes).toEqual([7000, 4800, 1200]);
+    expect(importes.reduce((a, b) => a + b, 0)).toBe(13000);
+  });
+
+  test('un reparto con decimales infinitos cuadra al centavo en la última línea', () => {
+    const inversores: InversorCotizable[] = [
+      { nombre: 'A, Uno', tipoEquipo: 'Inversor', cantidad: 1, precioUnitario: 1, orden: 0 },
+      { nombre: 'B, Dos', tipoEquipo: 'Inversor', cantidad: 1, precioUnitario: 1, orden: 1 },
+      { nombre: 'C, Tres', tipoEquipo: 'Inversor', cantidad: 1, precioUnitario: 1, orden: 2 },
+    ];
+    const cotizacion = cotizacionBase({
+      inversores,
+      // 10,000 / 3 = 3,333.333…: ninguna parte es exacta.
+      conceptos: [{ concepto: 'Precio de inversores', costoBase: 10000, margenPorcentaje: 0, orden: 0 }],
+      estructuraPrecio: 0,
+      subtotalGeneral: 10000,
+      subtotalConDescuento: 10000,
+      granTotal: 10000,
+    });
+    const resultado = construirCotizacionPdf(entradaBase({ proyecto: proyectoBase(cotizacion) }));
+
+    const importes = resultado.lineas.map((l) => l.importe);
+    expect(importes).toEqual([3333.33, 3333.33, 3333.34]);
+    expect(resultado.lineas.some((l) => l.descripcion === 'Ajuste')).toBe(false);
+    expect(Math.round(sumaLineas(resultado.lineas) * 100) / 100).toBe(10000);
+  });
+
+  test('sin precio unitario en catálogo, el reparto cae a la cantidad', () => {
+    const inversores: InversorCotizable[] = [
+      { nombre: 'A, Uno', tipoEquipo: 'Inversor', cantidad: 1, orden: 0 },
+      { nombre: 'B, Dos', tipoEquipo: 'Microinversor', cantidad: 3, orden: 1 },
+    ];
+    const cotizacion = cotizacionBase({
+      inversores,
+      conceptos: [{ concepto: 'Precio de inversores', costoBase: 8000, margenPorcentaje: 0, orden: 0 }],
+      estructuraPrecio: 0,
+      subtotalGeneral: 8000,
+      subtotalConDescuento: 8000,
+      granTotal: 8000,
+    });
+    const resultado = construirCotizacionPdf(entradaBase({ proyecto: proyectoBase(cotizacion) }));
+    expect(resultado.lineas.map((l) => l.importe)).toEqual([2000, 6000]);
+  });
+
+  test('un renglón con cantidad 0 no se imprime', () => {
+    const resultado = conInversores([
+      { nombre: 'A, Uno', tipoEquipo: 'Inversor', cantidad: 2, precioUnitario: 100, orden: 0 },
+      { nombre: 'B, Dos', tipoEquipo: 'Microinversor', cantidad: 0, precioUnitario: 100, orden: 1 },
+    ]);
+    expect(lineasDeInversor(resultado.lineas)).toHaveLength(1);
+    expect(Math.round(sumaLineas(resultado.lineas) * 100) / 100).toBe(resultado.total);
+  });
+
+  test('lista vacía: se respalda con las columnas sueltas de la cotización', () => {
+    const resultado = conInversores([]);
+    const lineas = lineasDeInversor(resultado.lineas);
+    expect(lineas).toHaveLength(1);
+    expect(lineas[0]!.descripcion).toBe('Inversor marca **Growatt, MIC 3300TL - X2**');
+  });
+
+  test('con descuento e IVA y tres inversores la suma sigue siendo exacta', () => {
+    const cotizacion = cotizacionBase({
+      inversores: TRES,
+      descuento5: true,
+      descuento10: true,
+      montoDescuento: 8667,
+      subtotalConDescuento: 49113,
+      incluirIva: true,
+      montoIva: 7858.08,
+      granTotal: 56971.08,
+    });
+    const resultado = construirCotizacionPdf(entradaBase({ proyecto: proyectoBase(cotizacion) }));
+    expect(resultado.lineas.some((l) => l.descripcion === 'Ajuste')).toBe(false);
+    expect(Math.round(sumaLineas(resultado.lineas) * 100) / 100).toBe(resultado.total);
+  });
+
+  test('ocultarDesglose sigue produciendo una sola línea aunque haya varios inversores', () => {
+    const cotizacion = cotizacionBase({ inversores: TRES, ocultarDesglose: true });
+    const resultado = construirCotizacionPdf(entradaBase({ proyecto: proyectoBase(cotizacion) }));
+    expect(resultado.lineas).toHaveLength(1);
+    expect(resultado.lineas[0]!.importe).toBe(57780);
   });
 });
 

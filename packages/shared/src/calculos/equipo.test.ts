@@ -52,12 +52,37 @@ describe('tipo de equipo inversor', () => {
     expect(normalizarTipoEquipoInversor(valor)).toBe(esperado);
   });
 
-  test('el schema del equipo lo acepta, lo completa si falta y rechaza valores inválidos', () => {
+  // El schema normaliza siempre a la lista `inversores`; el formato de un solo
+  // inversor sigue entrando para que una app sin actualizar pueda guardar.
+  test('el formato de un solo inversor se normaliza a una lista de uno', () => {
     const base = { panelClave: 'p', cantPaneles: 1, inversorClave: 'i', cantInversores: 1 };
-    expect(equipoSeleccionadoSchema.parse(base).tipoEquipoInversor).toBe('Inversor');
-    expect(equipoSeleccionadoSchema.parse({ ...base, tipoEquipoInversor: 'Microinversor' }).tipoEquipoInversor).toBe(
-      'Microinversor'
-    );
+
+    expect(equipoSeleccionadoSchema.parse(base).inversores).toEqual([
+      { clave: 'i', cantidad: 1, tipoEquipo: 'Inversor' },
+    ]);
+    expect(equipoSeleccionadoSchema.parse({ ...base, tipoEquipoInversor: 'Microinversor' }).inversores).toEqual([
+      { clave: 'i', cantidad: 1, tipoEquipo: 'Microinversor' },
+    ]);
     expect(equipoSeleccionadoSchema.safeParse({ ...base, tipoEquipoInversor: 'Otro' }).success).toBe(false);
+  });
+
+  test('la lista de inversores se conserva en orden y completa el tipo que falte', () => {
+    const equipo = equipoSeleccionadoSchema.parse({
+      panelClave: 'p',
+      cantPaneles: 1,
+      inversores: [
+        { clave: 'cadena', cantidad: 2 },
+        { clave: 'micro', cantidad: 3, tipoEquipo: 'Microinversor' },
+      ],
+    });
+
+    expect(equipo.inversores).toEqual([
+      { clave: 'cadena', cantidad: 2, tipoEquipo: 'Inversor' },
+      { clave: 'micro', cantidad: 3, tipoEquipo: 'Microinversor' },
+    ]);
+  });
+
+  test('sin inversor la lista queda vacía en vez de traer un renglón fantasma', () => {
+    expect(equipoSeleccionadoSchema.parse({ panelClave: 'p', cantPaneles: 1 }).inversores).toEqual([]);
   });
 });

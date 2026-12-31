@@ -1,6 +1,6 @@
 {
   "name": "@cotizador/desktop",
-  "version": "0.0.1",
+  "version": "1.0.0",
   "private": true,
   "description": "Aplicación de escritorio Electron — Cotizador Solar",
   "author": "MrMikeDev",

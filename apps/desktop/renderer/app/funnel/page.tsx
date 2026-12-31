@@ -51,7 +51,7 @@ export default function FunnelPage() {
     cargarTablero();
   }, [cargarTablero]);
 
-  // ───────── Fases: crear / renombrar / borrar ─────────
+  // Fases: crear / renombrar / borrar
 
   const abrirModalCrear = () => setModalFase({ abierto: true, fase: null });
   const abrirModalRenombrar = (fase: FaseFunnel) => setModalFase({ abierto: true, fase });
@@ -92,7 +92,7 @@ export default function FunnelPage() {
     }
   };
 
-  // ───────── Drag & drop ─────────
+  // Drag & drop
 
   const handleDragStart = (event: DragStartEvent) => {
     const tipo = event.active.data.current?.type === 'columna' ? 'columna' : 'tarjeta';

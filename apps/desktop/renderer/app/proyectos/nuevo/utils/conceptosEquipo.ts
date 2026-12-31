@@ -1,5 +1,5 @@
 import { PRECIO_BASE_POR_PANEL } from '@cotizador/shared';
-import type { ConceptoCotizacion } from '../types';
+import type { ConceptoCotizacion, InversorData, RenglonInversor } from '../types';
 
 /**
  * Los conceptos de paneles e inversores de la cotización se recalculan con el
@@ -18,6 +18,21 @@ export function esConceptoDePaneles(c: ConceptoMinimo): boolean {
 
 export function esConceptoDeInversores(c: ConceptoMinimo): boolean {
   return c.id === '2' || normalizar(c.concepto) === 'precio de inversores';
+}
+
+/**
+ * Costo base del concepto "Precio de inversores": el Paso 3 admite varios
+ * renglones (un inversor y un microinversor, por ejemplo) y el concepto es uno
+ * solo, así que se suman. Los renglones sin modelo o fuera del catálogo valen 0.
+ */
+export function costoBaseInversores(
+  renglones: RenglonInversor[],
+  catalogo: Record<string, InversorData>
+): number {
+  return renglones.reduce((total, renglon) => {
+    const precio = catalogo[renglon.clave]?.precioUnitario ?? 0;
+    return total + precio * (Number(renglon.cantidad) || 0);
+  }, 0);
 }
 
 /**

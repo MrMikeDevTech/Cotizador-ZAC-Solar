@@ -17,6 +17,7 @@ import {
   ConceptoCotizacion,
   EstructuraInstalacion,
   MetodoPrecio,
+  RenglonInversor,
   TipoMoneda,
 } from './types';
 import { CONCEPTOS_COTIZACION_DEFECTO } from './constants';
@@ -26,17 +27,26 @@ import {
   calcularTotalesCotizacion,
   METODO_PAGO_POR_DEFECTO,
   normalizarMetodoPago,
-  normalizarTipoEquipoInversor,
   recomendarPaquetes,
   type ResultadoReciboCfe,
-  type TipoEquipoInversor,
 } from '@cotizador/shared';
 import { useConfiguracion } from '../../../lib/ConfiguracionContext';
 import { api } from '../../../lib/api';
 import CargarReciboCfe from './components/CargarReciboCfe';
 import { construirAutocompletado, type PlanAutocompletado } from './utils/autocompletarRecibo';
 import { etiquetasDePeriodo } from './utils/periodos';
-import { esConceptoDeInversores, esConceptoDePaneles, precioBasePorPanel } from './utils/conceptosEquipo';
+import {
+  costoBaseInversores,
+  esConceptoDeInversores,
+  esConceptoDePaneles,
+  precioBasePorPanel,
+} from './utils/conceptosEquipo';
+import {
+  crearRenglonInversor,
+  firmaInversores,
+  renglonesAPayload,
+  renglonesDesdeCotizacion,
+} from './utils/inversores';
 import { useGuardarProyecto } from './hooks/useGuardarProyecto';
 import { useTarifasCfe } from './hooks/useTarifasCfe';
 
@@ -46,6 +56,10 @@ export default function NuevoProyecto() {
   // --- CONTROL DE PASO ---
   const [pasoActivo, setPasoActivo] = useState(1);
   const [cargandoProyecto, setCargandoProyecto] = useState(false);
+  // Si falla la carga de un proyecto existente (?id=), el wizard se queda en
+  // blanco: sin este aviso, el asesor podría llenarlo y guardarlo creyendo que
+  // edita el proyecto original, cuando en realidad crearía uno nuevo duplicado.
+  const [errorCargaProyecto, setErrorCargaProyecto] = useState<string | null>(null);
 
   // --- ESTADOS PASO 1: CONTACTO ---
   const [datosContacto, setDatosContacto] = useState<DatosContacto>({
@@ -114,10 +128,15 @@ export default function NuevoProyecto() {
   // --- ESTADOS PASO 3: EQUIPO ---
   const [panelKey, setPanelKey] = useState('');
   const [cantPaneles, setCantPaneles] = useState<number | ''>('');
-  const [inversorKey, setInversorKey] = useState('');
-  const [cantInversores, setCantInversores] = useState<number | ''>('');
-  // "Inversor" o "Microinversor": decide el texto de las garantías del PDF.
-  const [tipoEquipoInversor, setTipoEquipoInversor] = useState<TipoEquipoInversor>('Inversor');
+  // Una obra puede llevar varios equipos de conversión (un inversor de cadena y
+  // un microinversor, p. ej.); siempre hay al menos un renglón.
+  const [renglonesInversor, setRenglonesInversor] = useState<RenglonInversor[]>(() => [
+    crearRenglonInversor(),
+  ]);
+
+  // La recomendación automática propone un inversor por paquete, así que se
+  // calcula para un solo tipo de equipo: el del primer renglón.
+  const tipoEquipoInversor = renglonesInversor[0]?.tipoEquipo ?? 'Inversor';
 
   // Promedios calculados a partir de los consumos del Paso 2
   const { consumoPromedioKwh, pagoPromedioCFE } = useMemo(
@@ -195,21 +214,24 @@ export default function NuevoProyecto() {
   // asesor cambia modelo o cantidad, se recalcula con el catálogo vigente.
   useEffect(() => {
     const numPaneles = Number(cantPaneles) || 0;
-    const numInversores = Number(cantInversores) || 0;
 
-    const firmaEquipo = `${panelKey}|${numPaneles}|${inversorKey}|${numInversores}`;
+    const firmaEquipo = `${panelKey}|${numPaneles}|${firmaInversores(renglonesInversor)}`;
     if (equipoGuardadoRef.current !== null) {
       if (equipoGuardadoRef.current === firmaEquipo) return;
       equipoGuardadoRef.current = null;
     }
 
     const precioPanel = paneles[panelKey]?.precioUnitario ?? 0;
-    const precioInversor = inversores[inversorKey]?.precioUnitario ?? 0;
+    // El concepto de inversores es uno solo: suma todos los renglones del Paso 3.
+    const costoInversores = costoBaseInversores(renglonesInversor, inversores);
+    const preciosInversor = renglonesInversor
+      .map((renglon) => inversores[renglon.clave]?.precioUnitario ?? 0)
+      .join('|');
 
     // Solo se recalcula cuando cambia el equipo, la cantidad o un precio del catálogo.
     // Si no, cada revalidación del catálogo (al volver a la ventana) pisaría los
     // costos que el asesor ajustó a mano en las opciones avanzadas del Paso 4.
-    const firma = `${firmaEquipo}|${precioPanel}|${precioInversor}`;
+    const firma = `${firmaEquipo}|${precioPanel}|${preciosInversor}`;
     if (ultimaFirmaCostosRef.current === firma) return;
     ultimaFirmaCostosRef.current = firma;
 
@@ -218,8 +240,8 @@ export default function NuevoProyecto() {
         if (esConceptoDePaneles(c) && numPaneles > 0 && precioPanel > 0) {
           return { ...c, costoBase: numPaneles * precioPanel };
         }
-        if (esConceptoDeInversores(c) && numInversores > 0 && precioInversor > 0) {
-          return { ...c, costoBase: numInversores * precioInversor };
+        if (esConceptoDeInversores(c) && costoInversores > 0) {
+          return { ...c, costoBase: costoInversores };
         }
         // Material eléctrico, mano de obra y estructura de aluminio: precio por panel × paneles.
         const porPanel = precioBasePorPanel(c);
@@ -233,7 +255,7 @@ export default function NuevoProyecto() {
       // por cada tecleo en cualquier otro campo del wizard.
       return siguiente.some((c, i) => c.costoBase !== prev[i]?.costoBase) ? siguiente : prev;
     });
-  }, [cantPaneles, cantInversores, panelKey, inversorKey, paneles, inversores]);
+  }, [cantPaneles, panelKey, renglonesInversor, paneles, inversores]);
 
   // Si el asesor elige otra estructura, el precio congelado de la anterior deja de
   // aplicar (el backend tampoco lo conserva: solo lo hace mientras sea la misma).
@@ -271,12 +293,21 @@ export default function NuevoProyecto() {
           activo: true,
           orden: indice,
         })),
+        tipoEquipo: tipoEquipoInversor,
         consumoPromedioKwh,
         pagoPromedioCFE,
         factores,
         costos: { costoFijo: precioEstructura },
       }),
-    [paneles, inversores, consumoPromedioKwh, pagoPromedioCFE, factores, precioEstructura]
+    [
+      paneles,
+      inversores,
+      tipoEquipoInversor,
+      consumoPromedioKwh,
+      pagoPromedioCFE,
+      factores,
+      precioEstructura,
+    ]
   );
 
   const totalesCotizacion = useMemo(
@@ -342,9 +373,7 @@ export default function NuevoProyecto() {
     consumos,
     panelKey,
     cantPaneles,
-    inversorKey,
-    cantInversores,
-    tipoEquipoInversor,
+    inversores: renglonesAPayload(renglonesInversor),
     estructuraSeleccionadaId,
     metodoPrecio,
     metodoPago,
@@ -448,6 +477,7 @@ export default function NuevoProyecto() {
     if (!idProyecto) return;
 
     setCargandoProyecto(true);
+    setErrorCargaProyecto(null);
     api
       .get<any>(`/api/proyectos/${idProyecto}`)
       .then((proyecto) => {
@@ -505,7 +535,8 @@ export default function NuevoProyecto() {
 
         const cotizacion = proyecto.cotizaciones[0];
         if (cotizacion) {
-          equipoGuardadoRef.current = `${cotizacion.panelClave}|${Number(cotizacion.cantPaneles) || 0}|${cotizacion.inversorClave}|${Number(cotizacion.cantInversores) || 0}`;
+          const renglones = renglonesDesdeCotizacion(cotizacion);
+          equipoGuardadoRef.current = `${cotizacion.panelClave}|${Number(cotizacion.cantPaneles) || 0}|${firmaInversores(renglones)}`;
           if (cotizacion.estructuraId) {
             setEstructuraGuardada({
               id: cotizacion.estructuraId,
@@ -515,9 +546,7 @@ export default function NuevoProyecto() {
           }
           setPanelKey(cotizacion.panelClave);
           setCantPaneles(cotizacion.cantPaneles);
-          setInversorKey(cotizacion.inversorClave);
-          setCantInversores(cotizacion.cantInversores);
-          setTipoEquipoInversor(normalizarTipoEquipoInversor(cotizacion.tipoEquipoInversor));
+          setRenglonesInversor(renglones);
           setEstructuraSeleccionadaId(cotizacion.estructuraId);
           setMetodoPrecio(cotizacion.metodoPrecio);
           setMetodoPago(normalizarMetodoPago(cotizacion.metodoPago));
@@ -542,7 +571,13 @@ export default function NuevoProyecto() {
         setPasoActivo(proyecto.pasoActual || 1);
       })
       .catch(() => {
-        // si no se puede cargar (backend caído o id inválido), el wizard sigue usable en blanco
+        // No se puede cargar (backend caído o id inválido): se avisa en vez de
+        // dejar el wizard en blanco sin explicación, para que el asesor no lo
+        // llene y lo guarde creyendo que edita el proyecto original.
+        setErrorCargaProyecto(
+          'No se pudo cargar el proyecto solicitado. Este formulario está en blanco; si lo guardas, crearás un proyecto nuevo en vez de editar el original.'
+        );
+        toast.error('No se pudo cargar el proyecto.');
       })
       .finally(() => setCargandoProyecto(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -555,6 +590,12 @@ export default function NuevoProyecto() {
           Nuevo Proyecto
           {cargandoProyecto && <span className="ml-3 text-xs font-normal text-gray-400">Cargando proyecto…</span>}
         </h2>
+
+        {errorCargaProyecto && (
+          <div className="mb-6 rounded-lg border border-red-300 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+            {errorCargaProyecto}
+          </div>
+        )}
 
         {/* --- INDICADOR DE PASOS (Stepper) --- */}
         <Stepper pasoActivo={pasoActivo} onCambiarPaso={setPasoActivo} />
@@ -629,12 +670,8 @@ export default function NuevoProyecto() {
             setPanelKey={setPanelKey}
             cantPaneles={cantPaneles}
             setCantPaneles={setCantPaneles}
-            inversorKey={inversorKey}
-            setInversorKey={setInversorKey}
-            cantInversores={cantInversores}
-            setCantInversores={setCantInversores}
-            tipoEquipoInversor={tipoEquipoInversor}
-            setTipoEquipoInversor={setTipoEquipoInversor}
+            renglonesInversor={renglonesInversor}
+            setRenglonesInversor={setRenglonesInversor}
             tamanoSistema={tamanoSistema}
             produccion={produccion}
             autoconsumo={autoconsumo}
@@ -705,8 +742,7 @@ export default function NuevoProyecto() {
             pagoPromedioCFE={pagoPromedioCFE}
             panelKey={panelKey}
             cantPaneles={cantPaneles}
-            inversorKey={inversorKey}
-            cantInversores={cantInversores}
+            renglonesInversor={renglonesInversor}
             tamanoSistema={tamanoSistema}
             produccion={produccion}
             autoconsumo={autoconsumo}

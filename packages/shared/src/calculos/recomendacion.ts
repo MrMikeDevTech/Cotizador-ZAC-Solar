@@ -1,4 +1,5 @@
 import type { PanelData, InversorData, FactoresCalculo } from '../types/configuracion.ts';
+import type { TipoEquipoInversor } from '../schemas/proyecto.ts';
 import { calcularDimensionamiento } from './dimensionamiento.ts';
 
 /**
@@ -44,6 +45,12 @@ export type PerfilPaquete = 'economico' | 'equilibrado' | 'maximoAhorro';
 export type CodigoAdvertencia =
   | 'SIN_PANELES'
   | 'SIN_INVERSORES'
+  /**
+   * Hay inversores en el catálogo, pero ninguno del tipo que pide el Paso 3.
+   * Se separa de `SIN_INVERSORES` porque la salida es otra: no falta catálogo,
+   * falta marcar el tipo en Configuración (o cambiar de tipo en el paso).
+   */
+  | 'SIN_INVERSORES_DEL_TIPO'
   | 'SIN_CONSUMO'
   | 'SIN_PAGO_CAPTURADO'
   | 'SIN_INVERSOR_VIABLE'
@@ -110,6 +117,12 @@ const COSTOS_DEFECTO: CostosRecomendacion = {
 export interface EntradaRecomendacion {
   paneles: PanelData[];
   inversores: InversorData[];
+  /**
+   * Restringe los candidatos al tipo elegido en el Paso 3. Sin él se considera
+   * todo el catálogo, que es lo que necesitan los tests y cualquier llamada
+   * que no venga del wizard.
+   */
+  tipoEquipo?: TipoEquipoInversor;
   /** Promedio POR PERIODO (bimestral), igual que `calcularPromedios`. */
   consumoPromedioKwh: number;
   pagoPromedioCFE: number;
@@ -365,10 +378,18 @@ export function recomendarPaquetes(entrada: EntradaRecomendacion): ResultadoReco
   const costos: CostosRecomendacion = { ...COSTOS_DEFECTO, ...entrada.costos };
 
   const panelesValidos = entrada.paneles.filter(esPanelValido);
-  const inversoresValidos = entrada.inversores.filter(esInversorValido);
+  const inversoresDelCatalogo = entrada.inversores.filter(esInversorValido);
+  const inversoresValidos =
+    entrada.tipoEquipo === undefined
+      ? inversoresDelCatalogo
+      : inversoresDelCatalogo.filter((inversor) => inversor.tipoEquipo === entrada.tipoEquipo);
 
   if (panelesValidos.length === 0) return resultadoVacio('SIN_PANELES');
-  if (inversoresValidos.length === 0) return resultadoVacio('SIN_INVERSORES');
+  if (inversoresValidos.length === 0) {
+    // Que el catálogo tenga inversores pero ninguno del tipo pedido es un
+    // problema distinto a no tener catálogo, y se resuelve en otro sitio.
+    return resultadoVacio(inversoresDelCatalogo.length > 0 ? 'SIN_INVERSORES_DEL_TIPO' : 'SIN_INVERSORES');
+  }
   // `calcularPromedios` devuelve 1 (sumaKwh/6 || 1) como centinela cuando no hay
   // captura de consumo; por eso el piso es <= 1 y no <= 0.
   if (entrada.consumoPromedioKwh <= 1) return resultadoVacio('SIN_CONSUMO');

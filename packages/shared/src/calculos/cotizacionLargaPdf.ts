@@ -1,9 +1,10 @@
 import { calcularDetalleRetornoInversion } from './bancoSolar.ts';
 import { calcularROI, calcularTIR5Anos } from './financiero.ts';
 import { calcularBeneficiosAmbientales } from './ambiental.ts';
-import { construirCotizacionPdf } from './cotizacionPdf.ts';
+import { construirCotizacionPdf, resolverInversores } from './cotizacionPdf.ts';
 import { separarMarcaYModelo } from './equipo.ts';
 import { normalizarTipoEquipoInversor } from '../schemas/proyecto.ts';
+import type { TipoEquipoInversor } from '../schemas/proyecto.ts';
 import type {
   CotizacionCotizable,
   ProyectoCotizable,
@@ -13,6 +14,7 @@ import type { ConsumoPeriodo } from '../types/dominio.ts';
 import type { EmpresaPdf } from '../types/cotizacionPdf.ts';
 import type {
   DatosCotizacionLargaPdf,
+  EquipoInversorPdf,
   GraficaPdf,
   PuntosSerieSvg,
 } from '../types/cotizacionLargaPdf.ts';
@@ -47,7 +49,7 @@ export interface ConsumoCotizableLargo {
 
 /**
  * La cotización vigente. Es la misma forma que usa la cotización corta: marca y modelo
- * del equipo salen de `panelNombre`/`inversorNombre` y el tipo, de `tipoEquipoInversor`.
+ * del equipo salen del nombre de catálogo y el equipo de conversión, de `inversores`.
  */
 export type CotizacionCotizableLarga = CotizacionCotizable;
 
@@ -75,7 +77,7 @@ function redondear2(valor: number): number {
   return Math.round((valor + Number.EPSILON) * 100) / 100;
 }
 
-// ── Formato ──────────────────────────────────────────────────────────────
+// Formato
 
 function numero(valor: number, decimales = 0): string {
   return valor.toLocaleString('es-MX', {
@@ -103,7 +105,7 @@ function partirPeriodo(texto: string): { mes: string; anio: string } {
   return { mes: texto.trim(), anio: '' };
 }
 
-// ── Gráficas ─────────────────────────────────────────────────────────────
+// Gráficas
 
 /**
  * Máximo "redondo" del eje: 5 intervalos iguales cuyo paso sube hasta el
@@ -141,7 +143,33 @@ function construirEjes(
   return { ejeY, ejeX: periodosCronologicos.map(partirPeriodo) };
 }
 
-// ── Builder ──────────────────────────────────────────────────────────────
+// Equipo de conversión
+
+/**
+ * Encabezado de la sección de equipo (hoja 4). El cliente debe distinguir en
+ * el documento si lo que se instala son inversores, microinversores o una
+ * mezcla de ambos, que es justo el caso que motivó la lista.
+ */
+function resolverTituloInversores(tipos: TipoEquipoInversor[]): string {
+  const hayInversor = tipos.includes('Inversor');
+  const hayMicro = tipos.includes('Microinversor');
+  if (hayInversor && hayMicro) return 'Inversores y microinversores';
+  return hayMicro ? 'Microinversores' : 'Inversores';
+}
+
+/**
+ * Concepto de la fila de garantías (hoja 5). Va en singular, como el resto de
+ * la tabla; con equipo mezclado se nombran los dos, porque la fila cubre a
+ * ambos y el plazo es el mismo.
+ */
+function resolverConceptoGarantiaInversores(tipos: TipoEquipoInversor[]): string {
+  const hayInversor = tipos.includes('Inversor');
+  const hayMicro = tipos.includes('Microinversor');
+  if (hayInversor && hayMicro) return 'Inversores y microinversores';
+  return hayMicro ? 'Microinversor' : 'Inversor';
+}
+
+// Builder
 
 function promedio(valores: number[]): number {
   return valores.length > 0 ? valores.reduce((acc, v) => acc + v, 0) / valores.length : 0;
@@ -224,6 +252,16 @@ export function construirCotizacionLargaPdf(
   const ejeKwh = calcularEjeY(Math.max(0, ...consumoKwh, ...produccionKwh), 10);
   const ejePagos = calcularEjeY(Math.max(0, ...pagoHistorico, ...pagoNuevo), 100);
 
+  // Hojas 4 y 5: el tipo se imprime **por renglón**, no a nivel de cotización.
+  // Una obra puede mezclar un inversor de cadena con microinversores y el
+  // documento tiene que dejar claro qué es cada equipo.
+  const inversores: EquipoInversorPdf[] = resolverInversores(cotizacion).map((inversor) => ({
+    tipo: normalizarTipoEquipoInversor(inversor.tipoEquipo),
+    ...separarMarcaYModelo(inversor.nombre),
+    cantidad: inversor.cantidad,
+  }));
+  const tiposDeInversor = inversores.map((inversor) => inversor.tipo);
+
   // Hoja 6
   const beneficios = calcularBeneficiosAmbientales(cotizacion.produccionPeriodo, proyecto.periodo);
   const periodosPorAnio = proyecto.periodo === 'Bimestral' ? 6 : 12;
@@ -289,11 +327,9 @@ export function construirCotizacionLargaPdf(
       ...separarMarcaYModelo(cotizacion.panelNombre),
       cantidad: cotizacion.cantPaneles,
     },
-    inversor: {
-      tipo: normalizarTipoEquipoInversor(cotizacion.tipoEquipoInversor),
-      ...separarMarcaYModelo(cotizacion.inversorNombre),
-      cantidad: cotizacion.cantInversores,
-    },
+    inversores,
+    tituloInversores: resolverTituloInversores(tiposDeInversor),
+    conceptoGarantiaInversores: resolverConceptoGarantiaInversores(tiposDeInversor),
 
     beneficios: {
       co2Kg: numero(beneficios.kgCO2, 2),

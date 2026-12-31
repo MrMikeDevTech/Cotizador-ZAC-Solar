@@ -129,7 +129,13 @@ export default function AccionesProyecto({
     setGenerando(tipo);
     setMensajeDocumento(null);
     try {
-      if (granTotalActual !== undefined && (tipo === 'cotizacion' || tipo === 'cotizacion-larga')) {
+      if (
+        granTotalActual !== undefined &&
+        (tipo === 'cotizacion' ||
+          tipo === 'cotizacion-larga' ||
+          tipo === 'contrato' ||
+          tipo === 'carta-poder')
+      ) {
         const guardado = await api.get<{ cotizaciones: Array<{ granTotal: number }> }>(
           `/api/proyectos/${proyectoId}`
         );

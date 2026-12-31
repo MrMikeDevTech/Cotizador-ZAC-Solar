@@ -23,9 +23,7 @@ const moverProyectoSchema = z.object({
   ordenEnFase: z.number().int().min(0),
 });
 
-// ─────────────────────────────────────────────────────────
 // Fases
-// ─────────────────────────────────────────────────────────
 
 funnelRoutes.get('/fases', async (c) => {
   const prisma = c.get('prisma');
@@ -122,9 +120,7 @@ funnelRoutes.delete('/fases/:id', async (c) => {
   return c.body(null, 204);
 });
 
-// ─────────────────────────────────────────────────────────
 // Tablero
-// ─────────────────────────────────────────────────────────
 
 funnelRoutes.get('/tablero', async (c) => {
   const prisma = c.get('prisma');
@@ -169,9 +165,7 @@ funnelRoutes.get('/tablero', async (c) => {
   );
 });
 
-// ─────────────────────────────────────────────────────────
 // Mover proyecto entre columnas (drag & drop del tablero)
-// ─────────────────────────────────────────────────────────
 
 funnelRoutes.put('/proyectos/:id/mover', zValidator('json', moverProyectoSchema), async (c) => {
   const prisma = c.get('prisma');

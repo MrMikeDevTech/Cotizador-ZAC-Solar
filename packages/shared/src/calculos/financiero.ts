@@ -50,8 +50,13 @@ export function calcularROI(inversionTotal: number, ahorroAnual: number): string
   if (ahorroAnual <= 0 || inversionTotal <= 0) return 'N/A';
 
   const anosDecimal = inversionTotal / ahorroAnual;
-  const anos = Math.floor(anosDecimal);
-  const meses = Math.round((anosDecimal - anos) * 12);
+  let anos = Math.floor(anosDecimal);
+  let meses = Math.round((anosDecimal - anos) * 12);
+
+  if (meses === 12) {
+    anos += 1;
+    meses = 0;
+  }
 
   if (anos === 0) return `${meses} meses`;
   if (meses === 0) return `${anos} años`;

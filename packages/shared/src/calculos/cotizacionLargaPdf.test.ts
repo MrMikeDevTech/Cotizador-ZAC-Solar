@@ -6,6 +6,7 @@ import {
   formatearDinero,
 } from './cotizacionLargaPdf.ts';
 import type { ProyectoCotizableLargo } from './cotizacionLargaPdf.ts';
+import type { InversorCotizable } from './cotizacionPdf.ts';
 
 /** Consumos del ejemplo de referencia (más reciente primero). */
 const CONSUMOS = [
@@ -74,23 +75,106 @@ const construir = (p = proyecto()) =>
     pagoMinimoCfe: 60,
   });
 
+/** Proyecto con la lista de inversores que recibe hoy el documento. */
+function proyectoCon(inversores: InversorCotizable[]): ProyectoCotizableLargo {
+  const p = proyecto();
+  p.cotizaciones[0].inversores = inversores;
+  return p;
+}
+
 describe('equipo (hojas 4 y 5)', () => {
   test('marca y modelo salen del nombre de catálogo, nunca de la clave interna', () => {
     const d = construir();
     expect(d.panel).toEqual({ marca: 'Jinko', modelo: 'JKM615N-78HL4-V', cantidad: 3 });
-    expect(d.inversor).toMatchObject({ marca: 'Growatt', modelo: 'MIN 2500TL - X2', cantidad: 1 });
+    expect(d.inversores).toHaveLength(1);
+    expect(d.inversores[0]).toMatchObject({
+      marca: 'Growatt',
+      modelo: 'MIN 2500TL - X2',
+      cantidad: 1,
+    });
   });
 
-  test('el tipo de equipo es "Inversor" por defecto (cotizaciones anteriores o sin dato)', () => {
-    expect(construir().inversor.tipo).toBe('Inversor');
+  test('sin lista de inversores se cae a las columnas sueltas (cotizaciones anteriores)', () => {
+    const d = construir();
+    expect(d.inversores).toEqual([
+      { tipo: 'Inversor', marca: 'Growatt', modelo: 'MIN 2500TL - X2', cantidad: 1 },
+    ]);
+    expect(d.tituloInversores).toBe('Inversores');
+    expect(d.conceptoGarantiaInversores).toBe('Inversor');
   });
 
   test('"Microinversor" se respeta y cualquier otro valor cae a "Inversor"', () => {
     const p = proyecto();
     p.cotizaciones[0].tipoEquipoInversor = 'Microinversor';
-    expect(construir(p).inversor.tipo).toBe('Microinversor');
+    expect(construir(p).inversores[0]!.tipo).toBe('Microinversor');
+    expect(construir(p).tituloInversores).toBe('Microinversores');
     p.cotizaciones[0].tipoEquipoInversor = 'Otra cosa';
-    expect(construir(p).inversor.tipo).toBe('Inversor');
+    expect(construir(p).inversores[0]!.tipo).toBe('Inversor');
+  });
+
+  test('dos inversores: un renglón cada uno, en el orden capturado', () => {
+    const d = construir(
+      proyectoCon([
+        { nombre: 'Growatt, MIN 2500TL - X2', tipoEquipo: 'Inversor', cantidad: 1, precioUnitario: 7000, orden: 0 },
+        { nombre: 'Hoymiles, HMS-2000', tipoEquipo: 'Inversor', cantidad: 2, precioUnitario: 1000, orden: 1 },
+      ])
+    );
+    expect(d.inversores).toEqual([
+      { tipo: 'Inversor', marca: 'Growatt', modelo: 'MIN 2500TL - X2', cantidad: 1 },
+      { tipo: 'Inversor', marca: 'Hoymiles', modelo: 'HMS-2000', cantidad: 2 },
+    ]);
+  });
+
+  test('equipo mezclado: cada renglón sale con SU tipo, no con uno de la cotización', () => {
+    const p = proyectoCon([
+      { nombre: 'Growatt, MIN 2500TL - X2', tipoEquipo: 'Inversor', cantidad: 1, precioUnitario: 7000, orden: 0 },
+      { nombre: 'Hoymiles, HMS-2000', tipoEquipo: 'Microinversor', cantidad: 4, precioUnitario: 1200, orden: 1 },
+    ]);
+    // La columna vieja dice "Inversor" (es el primer renglón); no debe mandar
+    // sobre el tipo del microinversor.
+    p.cotizaciones[0].tipoEquipoInversor = 'Inversor';
+    const d = construir(p);
+
+    expect(d.inversores.map((i) => i.tipo)).toEqual(['Inversor', 'Microinversor']);
+    expect(d.tituloInversores).toBe('Inversores y microinversores');
+    expect(d.conceptoGarantiaInversores).toBe('Inversores y microinversores');
+  });
+
+  test('tres inversores, incluidos dos microinversores, conservan tipo y cantidad', () => {
+    const d = construir(
+      proyectoCon([
+        { nombre: 'Growatt, MIN 2500TL - X2', tipoEquipo: 'Inversor', cantidad: 1, precioUnitario: 7000, orden: 0 },
+        { nombre: 'Hoymiles, HMS-2000', tipoEquipo: 'Microinversor', cantidad: 4, precioUnitario: 1200, orden: 1 },
+        { nombre: 'APsystems, DS3-L', tipoEquipo: 'Microinversor', cantidad: 2, precioUnitario: 1500, orden: 2 },
+      ])
+    );
+    expect(d.inversores).toHaveLength(3);
+    expect(d.inversores.map((i) => `${i.tipo}:${i.marca}:${i.cantidad}`)).toEqual([
+      'Inversor:Growatt:1',
+      'Microinversor:Hoymiles:4',
+      'Microinversor:APsystems:2',
+    ]);
+  });
+
+  test('solo microinversores: el título y el concepto de garantías van en ese idioma', () => {
+    const d = construir(
+      proyectoCon([
+        { nombre: 'Hoymiles, HMS-2000', tipoEquipo: 'Microinversor', cantidad: 4, precioUnitario: 1200, orden: 0 },
+        { nombre: 'APsystems, DS3-L', tipoEquipo: 'Microinversor', cantidad: 2, precioUnitario: 1500, orden: 1 },
+      ])
+    );
+    expect(d.tituloInversores).toBe('Microinversores');
+    expect(d.conceptoGarantiaInversores).toBe('Microinversor');
+  });
+
+  test('la lista llega ordenada aunque venga desordenada por `orden`', () => {
+    const d = construir(
+      proyectoCon([
+        { nombre: 'B, Dos', tipoEquipo: 'Microinversor', cantidad: 2, orden: 1 },
+        { nombre: 'A, Uno', tipoEquipo: 'Inversor', cantidad: 1, orden: 0 },
+      ])
+    );
+    expect(d.inversores.map((i) => i.marca)).toEqual(['A', 'B']);
   });
 });
 
@@ -233,6 +317,34 @@ describe('construirCotizacionLargaPdf', () => {
     expect(d.asesorNombre).toBe('María Fernanda Ruiz');
     expect(d.clienteNombre).toBe('Juan Pérez López');
   });
+
+  test.each([1, 2, 3])(
+    'hoja 7: con %i inversores las filas siguen sumando el subtotal, cada una con su tipo',
+    (cantidad) => {
+      const inversores: InversorCotizable[] = [
+        { nombre: 'Growatt, MIN 2500TL - X2', tipoEquipo: 'Inversor', cantidad: 1, precioUnitario: 7000, orden: 0 },
+        { nombre: 'Hoymiles, HMS-2000', tipoEquipo: 'Microinversor', cantidad: 4, precioUnitario: 1200, orden: 1 },
+        { nombre: 'APsystems, DS3-L', tipoEquipo: 'Microinversor', cantidad: 2, precioUnitario: 1500, orden: 2 },
+      ].slice(0, cantidad);
+
+      const p = proyecto(CONSUMOS, 5353.61);
+      p.cotizaciones[0].inversores = inversores;
+      const d = construirCotizacionLargaPdf({
+        proyecto: p,
+        empresa: null,
+        fecha: new Date(2026, 5, 1),
+        pagoMinimoCfe: 60,
+      });
+
+      const deInversor = d.cotizacion.lineas.filter((l) => /^(Micro)?[Ii]nversor marca/.test(l.descripcion));
+      expect(deInversor).toHaveLength(cantidad);
+      expect(deInversor.map((l) => l.descripcion.split(' marca ')[0])).toEqual(
+        inversores.map((i) => i.tipoEquipo)
+      );
+      const suma = d.cotizacion.lineas.reduce((acc, l) => acc + l.importe, 0);
+      expect(Math.round(suma * 100) / 100).toBeCloseTo(33460.05, 2);
+    }
+  );
 
   test('menos de 6 periodos no rompe las gráficas ni las tablas', () => {
     const d = construir(proyecto(CONSUMOS.slice(0, 3)));

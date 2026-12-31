@@ -26,7 +26,10 @@ export interface ResultadoAnalisisRecibo {
   advertencias: string[];
 }
 
-/** Máximo de periodos del histórico que se cargan al Paso 2. */
+/**
+ * Máximo de periodos que se cargan al Paso 2: el que se está facturando (de la
+ * cara del recibo) más los que quepan de la tabla de la vuelta.
+ */
 export const PERIODOS_HISTORICO = 6;
 
 const TARIFAS_CONOCIDAS = [...tarifasClasicas, ...tarifasNuevas];
@@ -36,7 +39,7 @@ const MESES: Record<string, number> = {
   JUL: 7, AGO: 8, SEP: 9, SET: 9, OCT: 10, NOV: 11, DIC: 12,
 };
 
-// ── Utilidades de bajo nivel ─────────────────────────────────────────────
+// Utilidades de bajo nivel
 
 /** Parte un texto en líneas y descarta las vacías, conservando los huecos internos. */
 function lineasCrudas(texto: string): string[] {
@@ -75,7 +78,28 @@ function soloDigitos(texto: string): string {
     .replace(/\D/g, '');
 }
 
-// ── Campos sueltos ───────────────────────────────────────────────────────
+/** Deja una celda numérica en su forma canónica: sin separadores de miles ni letras del OCR. */
+function normalizarCelda(texto: string): string {
+  return texto
+    .replace(/[Oo]/g, '0')
+    .replace(/[Il|]/g, '1')
+    .replace(/[\s,]/g, '');
+}
+
+/** Celda de una columna de kWh: entera, aunque el impreso traiga decimales (`545.00`). */
+function enteroDeCelda(texto: string): number | null {
+  const limpio = normalizarCelda(texto);
+  const entero = /^(\d+)\.\d{1,2}$/.exec(limpio)?.[1] ?? limpio;
+  return /^\d+$/.test(entero) ? Number(entero) : null;
+}
+
+/** Celda de una columna de pesos: entera o con dos decimales. */
+function montoDeCelda(texto: string): number | null {
+  const limpio = normalizarCelda(texto);
+  return /^\d+(\.\d{1,2})?$/.test(limpio) ? Number(limpio) : null;
+}
+
+// Campos sueltos
 
 function extraerNumeroServicio(texto: string, advertencias: string[]): string {
   const conEtiqueta = /N[OÓ0]\.?\s*DE\s*SERVICIO\s*:?\s*([0-9OoIl|\s]{11,20})/i.exec(texto);
@@ -157,7 +181,7 @@ function extraerPeriodoFacturado(texto: string): ReciboCfeParseado['periodoFactu
   return inicio && termino ? { inicio, termino } : null;
 }
 
-// ── Titular y domicilio ──────────────────────────────────────────────────
+// Titular y domicilio
 
 /** Líneas del encabezado/importe que preceden al titular y no son el titular. */
 const NO_ES_TITULAR =
@@ -298,7 +322,7 @@ export function separarNombreTitular(nombreCliente: string): ReciboCfeParseado['
   };
 }
 
-// ── Histórico de consumo ─────────────────────────────────────────────────
+// Histórico de consumo
 
 /**
  * Una fila: "del 12 JUN 26 al 13 AGO 26   1741   $12,908.00   $12,908.00".
@@ -308,6 +332,7 @@ export function separarNombreTitular(nombreCliente: string): ReciboCfeParseado['
 const FILA_HISTORICO =
   /del\s*(\d{1,2})\s*([A-ZÁ]{3})\s*(\d{2})\s*al\s*(\d{1,2})\s*([A-ZÁ]{3})\s*(\d{2})\s+([\dOIl|.,]+)\s+[$S5]?\s*([\d,]+\.\d{2})(?:\s+[$S5]?\s*([\d,]+\.\d{2}))?/gi;
 
+/** Filas de la tabla de la vuelta, de la más reciente a la más antigua y sin recortar. */
 function extraerHistorico(texto: string, advertencias: string[]): ConsumoReciboCfe[] {
   const filas = new Map<string, ConsumoReciboCfe>();
 
@@ -334,14 +359,90 @@ function extraerHistorico(texto: string, advertencias: string[]): ConsumoReciboC
     }
   }
 
-  // La tabla va del más reciente al más antiguo: se ordena por si el texto
-  // llegó mezclado y se queda con los más recientes.
-  const ordenadas = [...filas.values()].sort((a, b) => b.termino.localeCompare(a.termino));
-  const seleccion = ordenadas.slice(0, PERIODOS_HISTORICO);
+  // Se ordena por si el texto llegó mezclado (dos pasadas de OCR, páginas al revés).
+  return [...filas.values()].sort((a, b) => b.termino.localeCompare(a.termino));
+}
 
-  if (seleccion.length === 0) {
+// Periodo que se está facturando (solo en la cara del recibo)
+
+/** El OCR puede comerse los paréntesis o cambiarlos por corchetes. */
+const ETIQUETA_ENERGIA_KWH = /ENERG[IÍ]A\s*[([]?\s*KWH\s*[)\]]?/i;
+
+/**
+ * kWh del periodo facturado: columna "Total periodo" del renglón
+ * "Energía (kWh)", que es la tercera cifra tras las dos lecturas del medidor.
+ */
+function extraerKwhPeriodoActual(texto: string): number | null {
+  const linea = lineasCrudas(texto).find((l) => ETIQUETA_ENERGIA_KWH.test(l));
+  if (!linea) return null;
+
+  const etiqueta = ETIQUETA_ENERGIA_KWH.exec(linea)!;
+  const celdas = [...linea.slice(etiqueta.index + etiqueta[0].length).matchAll(/[\dOoIl|][\dOoIl|.,]*/g)]
+    .map((m) => enteroDeCelda(m[0]))
+    .filter((n): n is number => n !== null);
+
+  // Con menos de tres celdas no se sabe cuál es el total y cuál una lectura.
+  return celdas.length >= 3 ? celdas[2]! : null;
+}
+
+/**
+ * Importe del periodo facturado: "Fac. del Periodo" del desglose, no el total a
+ * pagar. El total suma depósito y adeudo anterior, mientras que la columna
+ * "Importe" del histórico es lo facturado de cada periodo.
+ */
+function extraerImportePeriodoActual(texto: string): number | null {
+  const m = /FAC[.,]?\s*DEL\s*PER[IÍ1L][O0]D[O0]\s*:?\s*(?:[$S]\s*)?([\dOoIl|.,]+)/i.exec(texto);
+  return m ? montoDeCelda(m[1]!) : null;
+}
+
+/**
+ * El histórico de la vuelta arranca en el periodo *anterior*: el que se está
+ * facturando solo aparece en la cara. Se lee de ahí para no perderlo.
+ */
+function extraerConsumoPeriodoActual(
+  texto: string,
+  periodoFacturado: ReciboCfeParseado['periodoFacturado'],
+  advertencias: string[]
+): ConsumoReciboCfe | null {
+  if (!periodoFacturado) {
+    advertencias.push(
+      'No se leyó el periodo facturado de la cara del recibo: el histórico empieza en el periodo anterior y falta el actual.'
+    );
+    return null;
+  }
+
+  const kwh = extraerKwhPeriodoActual(texto);
+  const importe = extraerImportePeriodoActual(texto);
+  if (kwh === null || importe === null) {
+    const falta = [
+      kwh === null && 'los kWh del renglón "Energía (kWh)"',
+      importe === null && 'el importe de "Fac. del Periodo"',
+    ]
+      .filter(Boolean)
+      .join(' ni ');
+    advertencias.push(
+      `No se pudo leer ${falta} de la cara del recibo: falta el periodo ${periodoFacturado.inicio} – ${periodoFacturado.termino}, captúralo a mano.`
+    );
+    return null;
+  }
+
+  return { inicio: periodoFacturado.inicio, termino: periodoFacturado.termino, kwh, importe };
+}
+
+/** Periodo facturado + los más recientes de la tabla, hasta `PERIODOS_HISTORICO`. */
+function componerConsumos(
+  actual: ConsumoReciboCfe | null,
+  historico: ConsumoReciboCfe[],
+  advertencias: string[]
+): ConsumoReciboCfe[] {
+  // Si otro diseño de recibo ya listara el periodo facturado en la tabla, no se duplica.
+  const completo = actual ? [actual, ...historico.filter((c) => c.termino !== actual.termino)] : historico;
+  const seleccion = completo.slice(0, PERIODOS_HISTORICO);
+
+  if (historico.length === 0) {
     advertencias.push('No se encontró la tabla de consumo histórico.');
-  } else if (seleccion.length < PERIODOS_HISTORICO) {
+  }
+  if (seleccion.length > 0 && seleccion.length < PERIODOS_HISTORICO) {
     advertencias.push(
       `Solo se leyeron ${seleccion.length} de ${PERIODOS_HISTORICO} periodos del histórico: completa los que falten.`
     );
@@ -370,7 +471,7 @@ function detectarPeriodo(consumos: ConsumoReciboCfe[]): ReciboCfeParseado['perio
   return null;
 }
 
-// ── Entrada principal ────────────────────────────────────────────────────
+// Entrada principal
 
 /** `true` si se leyó algo que identifique un recibo CFE (servicio o histórico). */
 export function reciboReconocido(datos: ReciboCfeParseado): boolean {
@@ -392,7 +493,10 @@ export function analizarReciboCfe(paginas: string[]): ResultadoAnalisisRecibo {
   const tarifa = extraerTarifa(texto, advertencias);
   const hilos = extraerHilos(texto, advertencias);
   const domicilio = extraerTitularYDomicilio(texto, advertencias);
-  const consumosHistoricos = extraerHistorico(texto, advertencias);
+
+  const periodoFacturado = extraerPeriodoFacturado(texto);
+  const actual = extraerConsumoPeriodoActual(texto, periodoFacturado, advertencias);
+  const consumosHistoricos = componerConsumos(actual, extraerHistorico(texto, advertencias), advertencias);
 
   const periodo = detectarPeriodo(consumosHistoricos);
   if (consumosHistoricos.length > 0 && periodo === null) {
@@ -416,7 +520,7 @@ export function analizarReciboCfe(paginas: string[]): ResultadoAnalisisRecibo {
     direccion: [domicilio.calle, domicilio.municipio || domicilio.localidad, domicilio.estado]
       .filter(Boolean)
       .join(', '),
-    periodoFacturado: extraerPeriodoFacturado(texto),
+    periodoFacturado,
     periodo,
     fechaInicio: consumosHistoricos[0]?.inicio ?? '',
     consumosHistoricos,

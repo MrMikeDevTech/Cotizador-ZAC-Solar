@@ -412,6 +412,110 @@ describe('API Hono (contactos, proyectos, cotización, config)', () => {
     assert.equal(invalido.status, 400);
   });
 
+  test('Una cotización con varios inversores los guarda y recupera en orden, y congela las columnas legacy con el primero', async () => {
+    const equipo = {
+      panelClave: 'jinko_615',
+      cantPaneles: 7,
+      inversores: [
+        { clave: 'growatt_10k_2020', cantidad: 1, tipoEquipo: 'Inversor' },
+        { clave: 'growatt_mic_3300', cantidad: 4, tipoEquipo: 'Microinversor' },
+      ],
+    };
+
+    const crear = await req('/api/proyectos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payloadProyecto({ equipo })),
+    });
+    assert.equal(crear.status, 201);
+    const creado: any = await crear.json();
+    const cotizacionCreada = creado.cotizaciones[0];
+
+    assert.equal(cotizacionCreada.inversores.length, 2);
+    assert.deepEqual(
+      cotizacionCreada.inversores.map((i: any) => [i.clave, i.cantidad, i.tipoEquipo, i.orden]),
+      [
+        ['growatt_10k_2020', 1, 'Inversor', 0],
+        ['growatt_mic_3300', 4, 'Microinversor', 1],
+      ]
+    );
+
+    // Columnas legacy de Cotizacion: siguen poblándose con el primero de la lista.
+    assert.equal(cotizacionCreada.inversorClave, 'growatt_10k_2020');
+    assert.equal(cotizacionCreada.cantInversores, 1);
+    assert.equal(cotizacionCreada.tipoEquipoInversor, 'Inversor');
+
+    const recuperado: any = await (await req(`/api/proyectos/${creado.id}`)).json();
+    assert.deepEqual(
+      recuperado.cotizaciones[0].inversores.map((i: any) => i.clave),
+      ['growatt_10k_2020', 'growatt_mic_3300']
+    );
+  });
+
+  test('El formato viejo de un solo inversor se normaliza a una lista de un elemento', async () => {
+    const equipo = { panelClave: 'jinko_615', cantPaneles: 7, inversorClave: 'growatt_mic_3300', cantInversores: 2 };
+
+    const crear = await req('/api/proyectos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payloadProyecto({ equipo })),
+    });
+    assert.equal(crear.status, 201);
+    const creado: any = await crear.json();
+    const cotizacionCreada = creado.cotizaciones[0];
+
+    assert.equal(cotizacionCreada.inversores.length, 1);
+    assert.equal(cotizacionCreada.inversores[0].clave, 'growatt_mic_3300');
+    assert.equal(cotizacionCreada.inversores[0].cantidad, 2);
+
+    // Columnas legacy también reflejan ese único inversor.
+    assert.equal(cotizacionCreada.inversorClave, 'growatt_mic_3300');
+    assert.equal(cotizacionCreada.cantInversores, 2);
+  });
+
+  test('Una clave de inversor que no existe en el catálogo se descarta sin tronar el guardado', async () => {
+    const equipo = {
+      panelClave: 'jinko_615',
+      cantPaneles: 7,
+      inversores: [
+        { clave: 'inversor_que_no_existe', cantidad: 1, tipoEquipo: 'Inversor' },
+        { clave: 'growatt_mic_3300', cantidad: 2, tipoEquipo: 'Microinversor' },
+      ],
+    };
+
+    const crear = await req('/api/proyectos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payloadProyecto({ equipo })),
+    });
+    assert.equal(crear.status, 201);
+    const creado: any = await crear.json();
+    const cotizacionCreada = creado.cotizaciones[0];
+
+    // Solo sobrevive el que sí existe en el catálogo, y pasa a ser "el primero".
+    assert.equal(cotizacionCreada.inversores.length, 1);
+    assert.equal(cotizacionCreada.inversores[0].clave, 'growatt_mic_3300');
+    assert.equal(cotizacionCreada.inversorClave, 'growatt_mic_3300');
+  });
+
+  test('Sin inversores seleccionados, no crea renglones y las columnas legacy quedan en sus valores por defecto', async () => {
+    const equipo = { panelClave: 'jinko_615', cantPaneles: 7, inversores: [] };
+
+    const crear = await req('/api/proyectos', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payloadProyecto({ equipo })),
+    });
+    assert.equal(crear.status, 201);
+    const creado: any = await crear.json();
+    const cotizacionCreada = creado.cotizaciones[0];
+
+    assert.equal(cotizacionCreada.inversores.length, 0);
+    assert.equal(cotizacionCreada.inversorClave, '');
+    assert.equal(cotizacionCreada.cantInversores, 0);
+    assert.equal(cotizacionCreada.tipoEquipoInversor, 'Inversor');
+  });
+
   test('Código postal, medidor y dirección se guardan con el proyecto y la Carta Poder los actualiza sin nueva versión', async () => {
     const base = payloadProyecto() as any;
     const crear = await req('/api/proyectos', {

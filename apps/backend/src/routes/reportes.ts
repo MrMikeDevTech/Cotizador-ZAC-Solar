@@ -33,9 +33,7 @@ async function sumarGranTotalUltimasVersiones(
   return agregado._sum.granTotal ?? 0;
 }
 
-// ─────────────────────────────────────────────────────────
 // Resumen
-// ─────────────────────────────────────────────────────────
 
 reportesRoutes.get('/resumen', async (c) => {
   const prisma = c.get('prisma');
@@ -77,9 +75,7 @@ reportesRoutes.get('/resumen', async (c) => {
   });
 });
 
-// ─────────────────────────────────────────────────────────
 // Proyectos del rango
-// ─────────────────────────────────────────────────────────
 
 const rangoSchema = z.object({
   desde: z.coerce.date().optional(),
@@ -116,9 +112,7 @@ reportesRoutes.get('/proyectos', zValidator('query', rangoSchema), async (c) => 
   );
 });
 
-// ─────────────────────────────────────────────────────────
 // Actividad reciente (paginada)
-// ─────────────────────────────────────────────────────────
 
 const paginacionSchema = z.object({
   pagina: z.coerce.number().int().min(1).default(1),

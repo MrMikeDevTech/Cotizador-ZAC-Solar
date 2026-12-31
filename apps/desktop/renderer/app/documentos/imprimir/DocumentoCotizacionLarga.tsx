@@ -2,8 +2,8 @@
 
 import type { CSSProperties, ReactNode } from 'react';
 import { formatearDinero } from '@cotizador/shared';
-import type { DatosCotizacionLargaPdf, GraficaPdf } from '@cotizador/shared';
-import { paginarCotizacionLarga } from './paginacionLarga';
+import type { DatosCotizacionLargaPdf, EquipoInversorPdf, GraficaPdf } from '@cotizador/shared';
+import { limitarInversoresHojaEquipo, paginarCotizacionLarga } from './paginacionLarga';
 
 /**
  * Cotización larga (7 hojas) que acaba en el PDF.
@@ -195,15 +195,13 @@ export function DocumentoCotizacionLarga({ datos }: { datos: DatosCotizacionLarg
         </Texto>
         <Especificaciones x={220.8} y={248.2} equipo={datos.panel} />
         <Texto x={78.7} y={354.19} size={14} bold>
-          {datos.inversor.tipo === 'Microinversor' ? 'Microinversores' : 'Inversores'}
+          {datos.tituloInversores}
         </Texto>
-        <Texto x={234.8} y={375.55} size={9}>
-          Especificaciones
-        </Texto>
-        <Especificaciones x={234.8} y={400.2} equipo={datos.inversor} />
+        <EquipoDeConversion inversores={datos.inversores} />
       </Hoja>
 
-      {/* Hoja 5 · Garantías (texto fijo; solo el concepto del inversor cambia según el tipo de equipo) */}
+      {/* Hoja 5 · Garantías (texto fijo; solo el concepto del equipo de conversión
+          cambia, y nombra a los dos tipos cuando la obra los mezcla) */}
       <Hoja datos={datos}>
         <Texto x={0} y={86.65} size={30} bold ancho={595.28} centrado>
           Garantías
@@ -233,7 +231,7 @@ export function DocumentoCotizacionLarga({ datos }: { datos: DatosCotizacionLarg
               </td>
             </tr>
             <tr>
-              <th scope="row">{datos.inversor.tipo}</th>
+              <th scope="row">{datos.conceptoGarantiaInversores}</th>
               <td>
                 <b>2 años.</b>
               </td>
@@ -440,7 +438,7 @@ export function DocumentoCotizacionLarga({ datos }: { datos: DatosCotizacionLarg
   );
 }
 
-// ── Piezas ───────────────────────────────────────────────────────────────
+// Piezas
 
 /** Una hoja Letter con su lienzo A4 escalado, la marca de agua y el pie de contacto. */
 function Hoja({
@@ -545,6 +543,82 @@ function Dato({
       <Texto x={x} y={y + (tamano === 9 ? 10.6 : 10.53)} size={tamano} bold color="#F3AE00">
         {children}
       </Texto>
+    </>
+  );
+}
+
+/**
+ * Bloque de equipo de conversión de la hoja 4, el único de todo el documento
+ * cuyo alto depende de los datos.
+ *
+ * Con **un solo** equipo se respeta la plantilla al pt: la misma tabla
+ * vertical Modelo / Marca / Cantidad en `234.8 × 400.2`, que es como se
+ * aprobó el documento y sigue siendo el caso habitual.
+ *
+ * Con **dos o más** no sirve apilar esas tablas: cada una mide 60.6pt y, con
+ * su rótulo, el tercer bloque ya invade el pie de la hoja (que empieza en
+ * 728.5) y el `overflow: hidden` lo cortaría en silencio. Se cambia entonces a
+ * una tabla de un renglón por equipo, con una columna "Equipo" que imprime el
+ * tipo de **ese** renglón — el cliente pidió expresamente poder distinguir un
+ * inversor de cadena de los microinversores de la misma obra. Se alinea a la
+ * izquierda con el título de la sección y ocupa 470pt, el mismo ancho útil que
+ * las tablas de las demás hojas.
+ *
+ * El tope de renglones y por qué, en `CAPACIDAD_INVERSORES_HOJA_EQUIPO`.
+ */
+function EquipoDeConversion({ inversores }: { inversores: EquipoInversorPdf[] }) {
+  const { visibles, ocultos } = limitarInversoresHojaEquipo(inversores);
+
+  if (visibles.length <= 1) {
+    const equipo = visibles[0] ?? { modelo: '', marca: '', cantidad: 0 };
+    return (
+      <>
+        <Texto x={234.8} y={375.55} size={9}>
+          Especificaciones
+        </Texto>
+        <Especificaciones x={234.8} y={400.2} equipo={equipo} />
+      </>
+    );
+  }
+
+  return (
+    <>
+      <Texto x={78.7} y={375.55} size={9}>
+        Especificaciones
+      </Texto>
+      <table className="tbl t-inv" style={{ left: '78.7pt', top: '400.2pt', width: '470pt' }}>
+        <colgroup>
+          {/* Suman los 470pt del ancho; "Microinversor" y "Cantidad" son los
+              textos más largos que no pueden partirse. */}
+          {[110, 120, 170, 70].map((w, i) => (
+            <col key={i} style={{ width: `${w}pt` }} />
+          ))}
+        </colgroup>
+        <thead>
+          <tr>
+            <th>Equipo</th>
+            <th>Marca</th>
+            <th>Modelo</th>
+            <th className="num">Cantidad</th>
+          </tr>
+        </thead>
+        <tbody>
+          {visibles.map((inversor, i) => (
+            <tr key={i}>
+              <td>{inversor.tipo}</td>
+              <td className="texto">{inversor.marca}</td>
+              <td className="texto">{inversor.modelo}</td>
+              <td className="num">{inversor.cantidad}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {ocultos > 0 && (
+        <Texto x={78.7} y={400.2 + 20.2 * (visibles.length + 1) + 8} size={9} ancho={470}>
+          Y {ocultos} equipo{ocultos === 1 ? '' : 's'} más; el detalle completo va en la hoja de
+          cotización.
+        </Texto>
+      )}
     </>
   );
 }
@@ -676,7 +750,7 @@ function Grafica(props: PropsGrafica) {
   );
 }
 
-// ── Estilos ──────────────────────────────────────────────────────────────
+// Estilos
 
 /**
  * CSS plano (sin `@layer`) para ganar al preflight de Tailwind, igual que en
@@ -780,6 +854,18 @@ const CSS_PLANTILLA = `
 .cl .t-spec td:first-child { padding-right: 28pt; }
 .cl .t-spec td:last-child { text-align: right; }
 .cl .t-spec tr:nth-child(even) { background: rgba(0,0,0,.133); }
+
+/* Variante de .t-spec para varios equipos de conversión: mismas métricas de
+   celda (9pt sobre 10.5pt de línea, 4.85pt de relleno) para que la hoja no
+   cambie de voz, pero un renglón por equipo en vez de una tabla por equipo.
+   Marca y modelo son las únicas celdas que pueden partir en dos líneas. */
+.cl .t-inv { font-size: 9pt; font-weight: 700; line-height: 10.5pt; }
+.cl .t-inv th, .cl .t-inv td { padding: 4.85pt 8pt; white-space: nowrap; }
+.cl .t-inv thead tr { background: #F3AE00; }
+.cl .t-inv th { color: #fff; font-weight: 700; }
+.cl .t-inv td.texto { white-space: normal; }
+.cl .t-inv .num { text-align: right; }
+.cl .t-inv tbody tr:nth-child(even) { background: rgba(0,0,0,.133); }
 
 .cl .t-cot { font-size: 11pt; }
 .cl .t-cot th { height: 26.6pt; padding: 7.78pt 0 0; font-size: 10pt; font-weight: 700; border-bottom: 1pt solid; }

@@ -1,10 +1,22 @@
 import type { ConsumoPeriodo, DatosContacto, CargoEditable, ConceptoCotizacion, MetodoPrecio, TipoMoneda } from './dominio.ts';
 
+export interface InversorSeleccionadoPayload {
+  clave: string;
+  cantidad: number;
+  tipoEquipo: 'Inversor' | 'Microinversor';
+}
+
+/**
+ * Una obra puede llevar varios inversores, así que `inversores` es la forma
+ * vigente. Los campos sueltos son el formato de uno solo que usaba la versión
+ * anterior: el backend los sigue aceptando y los normaliza a una lista de uno.
+ */
 export interface EquipoSeleccionado {
   panelClave: string;
   cantPaneles: number;
-  inversorClave: string;
-  cantInversores: number;
+  inversores?: InversorSeleccionadoPayload[];
+  inversorClave?: string;
+  cantInversores?: number;
   /** Si se omite, el backend asume "Inversor". */
   tipoEquipoInversor?: 'Inversor' | 'Microinversor';
 }

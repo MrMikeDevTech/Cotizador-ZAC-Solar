@@ -1,4 +1,9 @@
-import { PANELES_INICIALES, INVERSORES_INICIALES, PRECIO_BASE_POR_PANEL } from '@cotizador/shared';
+import {
+  PANELES_INICIALES,
+  INVERSORES_INICIALES,
+  PRECIO_BASE_POR_PANEL,
+  normalizarTipoEquipoInversor,
+} from '@cotizador/shared';
 import { PanelData, InversorData, PasoWizard, EstructuraInstalacion, ConceptoCotizacion } from '../types';
 
 export const PASOS_PROYECTO: PasoWizard[] = [
@@ -56,7 +61,10 @@ export const panelesData: Record<string, PanelData> = Object.fromEntries(
 );
 
 export const inversoresData: Record<string, InversorData> = Object.fromEntries(
-  INVERSORES_INICIALES.map((inv) => [inv.clave, inv])
+  INVERSORES_INICIALES.map((inv) => [
+    inv.clave,
+    { ...inv, tipoEquipo: normalizarTipoEquipoInversor(inv.tipoEquipo) },
+  ])
 );
 
 export const PAGO_MINIMO_CFE = 60;

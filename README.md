@@ -92,7 +92,8 @@ fuera de la carpeta de instalación — así el instalador/desinstalador nunca l
 
 ```bash
 bun install                # instala todo el monorepo desde la raíz
-bun run test               # tests de packages/shared (bun) + apps/backend (node)
+bun run test               # tests de packages/shared, apps/desktop/renderer (bun) +
+                            # apps/backend (node) + packages/cfe-scraper (bun)
 
 bun run dev:backend        # API local en http://127.0.0.1:28914 (Hono + Prisma/SQLite)
 bun run dev:renderer       # next dev en http://localhost:3000

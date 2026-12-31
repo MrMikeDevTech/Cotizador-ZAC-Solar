@@ -14,18 +14,7 @@ import { crearApp } from "@cotizador/backend/src/app.ts";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-// ---------------------------------------------------------------------------
 // Renderer de Next.js (export estático)
-//   - En desarrollo con "next dev": cargar desde ELECTRON_RENDERER_URL (ej. http://localhost:3000)
-//   - En producción/carpeta: servir apps/desktop/renderer/out por HTTP local.
-//
-// El export estático de Next (App Router) no se puede cargar con loadFile()/
-// file://: los assets de _next usan rutas absolutas y la navegación entre
-// páginas hace fetch() de payloads RSC (.txt) con rutas relativas — ambas
-// cosas rompen bajo el esquema file:// (sin "origen" real, CORS/fetch fallan
-// en silencio y la ventana queda en blanco). Por eso se sirve el export desde
-// un servidor HTTP local (igual que el backend) y se carga con loadURL().
-// ---------------------------------------------------------------------------
 
 // __dirname en dev es apps/desktop/electron/dist (salida de bun build);
 // hay que subir dos niveles para llegar a apps/desktop/renderer.
@@ -154,17 +143,7 @@ async function renderizarUrlAPdf(url: string): Promise<Buffer> {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Backend embebido (Hono + Prisma/SQLite).
-//
-// main.ts se compila con `bun build` a un único archivo (electron/dist/main.mjs)
-// que incluye el código de @cotizador/backend y @cotizador/shared ya transpilado
-// (ver package.json → script "build:electron"). Lo único que NO se empaqueta es
-// better-sqlite3 (módulo nativo): sigue viviendo en node_modules y electron-builder
-// lo desempaqueta del asar (asarUnpack) y lo recompila para el ABI de Electron
-// (npmRebuild). Las migraciones (prisma/migrations/*.sql) tampoco son código y se
-// copian como recurso aparte (extraResources) en electron-builder.yml.
-// ---------------------------------------------------------------------------
+// Backend embebido (Hono + Prisma/SQLite)
 
 function resolveMigrationsDir(): string {
   return app.isPackaged
@@ -347,15 +326,7 @@ process.on("uncaughtException", (err) => {
 
 ipcMain.handle("ping", async () => "pong");
 
-// ---------------------------------------------------------------------------
-// Sesión persistente.
-//
-// El token no puede vivir en `localStorage`: el renderer y la API se sirven en
-// puertos aleatorios (`port: 0`) y el almacenamiento web es **por origen**
-// (incluido el puerto), así que cada arranque vería un localStorage vacío y
-// pediría iniciar sesión. Se guarda en un archivo de la carpeta de datos del
-// usuario, cifrado con el almacén del sistema (DPAPI/Keychain) cuando existe.
-// ---------------------------------------------------------------------------
+// Sesión persistente
 
 function rutaTokenSesion(): string {
   return path.join(app.getPath("userData"), "sesion.bin");

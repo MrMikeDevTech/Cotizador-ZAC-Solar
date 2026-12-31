@@ -39,13 +39,45 @@ export function normalizarTipoEquipoInversor(valor: unknown): TipoEquipoInversor
   return valor === 'Microinversor' ? 'Microinversor' : TIPO_EQUIPO_INVERSOR_POR_DEFECTO;
 }
 
-export const equipoSeleccionadoSchema = z.object({
-  panelClave: z.string().min(1, 'Debe seleccionar un panel'),
-  cantPaneles: z.number().min(0),
-  inversorClave: z.string().default(''),
-  cantInversores: z.number().min(0),
-  tipoEquipoInversor: z.enum(TIPOS_EQUIPO_INVERSOR).default(TIPO_EQUIPO_INVERSOR_POR_DEFECTO),
+/** Un renglón de inversor del Paso 3. Una obra puede llevar varios. */
+export const inversorSeleccionadoSchema = z.object({
+  clave: z.string().min(1),
+  cantidad: z.number().min(0),
+  tipoEquipo: z.enum(TIPOS_EQUIPO_INVERSOR).default(TIPO_EQUIPO_INVERSOR_POR_DEFECTO),
 });
+
+export type InversorSeleccionado = z.infer<typeof inversorSeleccionadoSchema>;
+
+/**
+ * Equipo cotizado. La salida siempre trae `inversores` como lista; los campos
+ * `inversorClave`/`cantInversores`/`tipoEquipoInversor` son el formato de un
+ * solo inversor que usaba la versión anterior y se siguen aceptando a la
+ * entrada, para que una app sin actualizar pueda guardar contra este backend.
+ */
+export const equipoSeleccionadoSchema = z
+  .object({
+    panelClave: z.string().min(1, 'Debe seleccionar un panel'),
+    cantPaneles: z.number().min(0),
+    inversores: z.array(inversorSeleccionadoSchema).optional(),
+    inversorClave: z.string().optional(),
+    cantInversores: z.number().min(0).optional(),
+    tipoEquipoInversor: z.enum(TIPOS_EQUIPO_INVERSOR).optional(),
+  })
+  .transform(({ panelClave, cantPaneles, inversores, inversorClave, cantInversores, tipoEquipoInversor }) => ({
+    panelClave,
+    cantPaneles,
+    inversores:
+      inversores ??
+      (inversorClave
+        ? [
+            {
+              clave: inversorClave,
+              cantidad: cantInversores ?? 0,
+              tipoEquipo: tipoEquipoInversor ?? TIPO_EQUIPO_INVERSOR_POR_DEFECTO,
+            },
+          ]
+        : []),
+  }));
 
 export const cargoEditableSchema = z.object({
   id: z.string(),

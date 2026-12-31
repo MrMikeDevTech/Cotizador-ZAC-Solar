@@ -32,9 +32,7 @@ function obtenerToken(c: Context): string | null {
   return token.length > 0 ? token : null;
 }
 
-// ─────────────────────────────────────────────────────────
 // Públicas
-// ─────────────────────────────────────────────────────────
 
 authRoutes.get('/estado', async (c) => {
   const prisma = c.get('prisma');
@@ -115,9 +113,7 @@ authRoutes.post('/login', zValidator('json', loginSchema), async (c) => {
   });
 });
 
-// ─────────────────────────────────────────────────────────
 // Protegidas (el middleware de sesión ya puso `usuario` en el contexto)
-// ─────────────────────────────────────────────────────────
 
 authRoutes.post('/logout', async (c) => {
   const prisma = c.get('prisma');
@@ -132,7 +128,6 @@ authRoutes.get('/yo', async (c) => {
   return c.json(c.get('usuario'));
 });
 
-// ─────────────────────────────────────────────────────────
 // Cambio rápido de cuenta (laptop de oficina compartida, sin red).
 //
 // Pensado para que varios vendedores usen la misma computadora sin teclear
@@ -140,7 +135,6 @@ authRoutes.get('/yo', async (c) => {
 // puede entrar como cualquier otro usuario activo, administradores incluidos**.
 // Sigue exigiendo una sesión válida (no es una ruta pública), así que quien no
 // ha iniciado sesión en el equipo no puede usarla.
-// ─────────────────────────────────────────────────────────
 
 function respuestaSesion(token: string, usuario: { id: string; nombre: string; email: string; rol: string }) {
   return { token, usuario: { id: usuario.id, nombre: usuario.nombre, email: usuario.email, rol: usuario.rol } };

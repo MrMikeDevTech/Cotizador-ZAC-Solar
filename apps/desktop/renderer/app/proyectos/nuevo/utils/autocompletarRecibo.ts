@@ -33,11 +33,11 @@ export interface PlanAutocompletado {
   /** `"Estado - Municipio"` exacto del catálogo, o `null` si no se encontró. */
   localidadConsumo: string | null;
   periodo: 'Bimestral' | 'Mensual' | null;
-  /** `YYYY-MM-DD`: inicio del periodo más reciente (lo que persiste el Paso 2). */
+  /** `YYYY-MM-DD`: inicio del primer periodo del histórico (lo que persiste el Paso 2). */
   fechaInicio: string | null;
   /** `DD/MM/AAAA`: lo que muestra el campo de fecha. */
   fechaTexto: string | null;
-  /** Del periodo más reciente al más antiguo; puede traer menos de 6. */
+  /** Del periodo facturado al más antiguo; puede traer menos de 6. */
   consumos: Array<{ kwh: string; pago: string }>;
   /** Cosas que el asesor debe revisar o completar a mano. */
   avisos: string[];
@@ -56,7 +56,7 @@ export function construirAutocompletado(
   const { datos } = resultado;
   const avisos: string[] = [];
 
-  // ── Paso 1: contacto ───────────────────────────────────────────────────
+  // Paso 1: contacto
   // Solo se escribe lo que el recibo trae: teléfono, correo, notas, etc. se conservan.
   const contacto: Partial<DatosContacto> = {
     // Un contacto del catálogo ya elegido no debe mezclarse con el titular de otro recibo.
@@ -71,7 +71,7 @@ export function construirAutocompletado(
     avisos.push('Revisa el nombre y los apellidos del contacto: se separaron del nombre impreso en el recibo.');
   }
 
-  // ── Paso 2: tarifa ─────────────────────────────────────────────────────
+  // Paso 2: tarifa
   let usarNuevaTarifa: boolean | null = null;
   let tarifa: string | null = null;
   if (datos.tarifa) {
@@ -86,7 +86,7 @@ export function construirAutocompletado(
     }
   }
 
-  // ── Paso 2: localidad de consumo ───────────────────────────────────────
+  // Paso 2: localidad de consumo
   let localidadConsumo: string | null = null;
   if (datos.estado) {
     const encontrada = buscarLocalidadCatalogo(
@@ -105,7 +105,7 @@ export function construirAutocompletado(
     avisos.push('No se reconoció el estado del domicilio: elige estado y municipio en el Paso 2.');
   }
 
-  // ── Paso 2: periodo y consumos ─────────────────────────────────────────
+  // Paso 2: periodo y consumos
   const consumos = datos.consumosHistoricos.map((c) => ({
     kwh: String(c.kwh),
     pago: c.importe.toFixed(2),

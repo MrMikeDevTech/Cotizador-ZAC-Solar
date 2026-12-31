@@ -90,13 +90,11 @@ cotizacionesRoutes.post('/calcular', zValidator('json', calcularSchema), async (
   });
 });
 
-// ─────────────────────────────────────────────────────────
 // Historial de cotizaciones
 //
 // `obtenerProyectoHidratado` hace `take: 1` y solo expone la última versión.
 // Estas rutas dan acceso al histórico completo, que es lo que necesita la
 // sección de Configuración -> Historial de cotizaciones.
-// ─────────────────────────────────────────────────────────
 
 const paginacionSchema = z.object({
   pagina: z.coerce.number().int().min(1).default(1),
@@ -185,7 +183,11 @@ cotizacionesRoutes.get('/proyecto/:proyectoId', async (c) => {
   const versiones = await prisma.cotizacion.findMany({
     where: { proyectoId: c.req.param('proyectoId') },
     orderBy: { version: 'desc' },
-    include: { conceptos: { orderBy: { orden: 'asc' } }, cargos: { orderBy: { orden: 'asc' } } },
+    include: {
+      conceptos: { orderBy: { orden: 'asc' } },
+      cargos: { orderBy: { orden: 'asc' } },
+      inversores: { orderBy: { orden: 'asc' } },
+    },
   });
   if (versiones.length === 0) throw new NoEncontradoError('Cotizaciones del proyecto');
   return c.json(versiones);
@@ -198,6 +200,7 @@ cotizacionesRoutes.get('/:id', async (c) => {
     include: {
       conceptos: { orderBy: { orden: 'asc' } },
       cargos: { orderBy: { orden: 'asc' } },
+      inversores: { orderBy: { orden: 'asc' } },
       proyecto: { include: { contacto: true } },
     },
   });

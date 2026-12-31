@@ -1,14 +1,16 @@
 'use client';
 
-import type { ReactNode } from 'react';
+import { useMemo, type Dispatch, type ReactNode, type SetStateAction } from 'react';
 import Link from 'next/link';
-import { AlertTriangle, CheckCircle2, Info } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, Info, Plus, Trash2 } from 'lucide-react';
 import { Icono } from '../../../components/Icono';
-import { ConsumoPeriodo, PanelData, InversorData } from '../types';
+import { ConsumoPeriodo, PanelData, InversorData, RenglonInversor } from '../types';
 import { panelesData, inversoresData } from '../constants';
+import { crearRenglonInversor } from '../utils/inversores';
 import GraficaProyeccion from './charts/GraficaProyeccion';
 import {
   formatearMoneda,
+  normalizarTipoEquipoInversor,
   TIPOS_EQUIPO_INVERSOR,
   type CodigoAdvertencia,
   type PaqueteRecomendado,
@@ -22,12 +24,8 @@ interface Paso3EquipoProps {
   setPanelKey: (val: string) => void;
   cantPaneles: number | '';
   setCantPaneles: (val: number | '') => void;
-  inversorKey: string;
-  setInversorKey: (val: string) => void;
-  cantInversores: number | '';
-  setCantInversores: (val: number | '') => void;
-  tipoEquipoInversor: TipoEquipoInversor;
-  setTipoEquipoInversor: (val: TipoEquipoInversor) => void;
+  renglonesInversor: RenglonInversor[];
+  setRenglonesInversor: Dispatch<SetStateAction<RenglonInversor[]>>;
 
   tamanoSistema: number;
   produccion: number;
@@ -65,7 +63,21 @@ const MENSAJES_SIN_PAQUETES: Partial<Record<CodigoAdvertencia, string>> = {
   FACTORES_INVALIDOS: 'El factor de producción configurado no es válido. Revísalo en Configuración → Utilidad.',
 };
 
-function mensajeSinPaquetes(advertencias: CodigoAdvertencia[]): ReactNode {
+function mensajeSinPaquetes(advertencias: CodigoAdvertencia[], tipoEquipo: TipoEquipoInversor): ReactNode {
+  if (advertencias.includes('SIN_INVERSORES_DEL_TIPO')) {
+    return (
+      <>
+        Ningún inversor del catálogo está marcado como{' '}
+        <span className="font-semibold">{tipoEquipo.toLowerCase()}</span>. Cambia el tipo de equipo aquí abajo,
+        o marca los que lo sean en{' '}
+        <Link href="/config/catalogo/inversores" className="font-semibold underline hover:text-[#00388d]">
+          Configuración → Catálogo → Inversores
+        </Link>
+        .
+      </>
+    );
+  }
+
   if (advertencias.includes('SIN_PANELES') || advertencias.includes('SIN_INVERSORES')) {
     const faltante = advertencias.includes('SIN_PANELES') && advertencias.includes('SIN_INVERSORES')
       ? 'paneles e inversores'
@@ -174,8 +186,8 @@ interface RecomendacionEquipoProps {
   recomendacion: ResultadoRecomendacion;
   panelKey: string;
   cantPaneles: number | '';
-  inversorKey: string;
-  cantInversores: number | '';
+  renglonesInversor: RenglonInversor[];
+  tipoEquipoInversor: TipoEquipoInversor;
   onElegirPaquete: (paquete: PaqueteRecomendado) => void;
 }
 
@@ -183,8 +195,8 @@ function RecomendacionEquipo({
   recomendacion,
   panelKey,
   cantPaneles,
-  inversorKey,
-  cantInversores,
+  renglonesInversor,
+  tipoEquipoInversor,
   onElegirPaquete,
 }: RecomendacionEquipoProps) {
   const { paquetes, advertencias } = recomendacion;
@@ -193,16 +205,22 @@ function RecomendacionEquipo({
     return (
       <div className="mb-10 flex items-start gap-2 rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-700">
         <Icono icon={AlertTriangle} size={18} className="mt-0.5 shrink-0" />
-        <p>{mensajeSinPaquetes(advertencias)}</p>
+        <p>{mensajeSinPaquetes(advertencias, tipoEquipoInversor)}</p>
       </div>
     );
   }
 
-  const esElegido = (paquete: PaqueteRecomendado) =>
-    panelKey === paquete.panel.clave &&
-    Number(cantPaneles) === paquete.cantPaneles &&
-    inversorKey === paquete.inversor.clave &&
-    Number(cantInversores) === paquete.cantInversores;
+  // Un paquete propone un solo inversor: con varios renglones capturados a mano
+  // ya no corresponde a ninguna tarjeta.
+  const esElegido = (paquete: PaqueteRecomendado) => {
+    const unico = renglonesInversor.length === 1 ? renglonesInversor[0] : undefined;
+    return (
+      panelKey === paquete.panel.clave &&
+      Number(cantPaneles) === paquete.cantPaneles &&
+      unico?.clave === paquete.inversor.clave &&
+      Number(unico?.cantidad) === paquete.cantInversores
+    );
+  };
 
   const perfilesColapsados = advertencias.includes('PERFILES_COLAPSADOS');
   const coberturaMaximaNoAlcanzable = advertencias.includes('COBERTURA_MAXIMA_NO_ALCANZABLE');
@@ -243,17 +261,151 @@ function RecomendacionEquipo({
   );
 }
 
+interface BloqueInversorProps {
+  renglon: RenglonInversor;
+  numero: number;
+  total: number;
+  inversores: Record<string, InversorData>;
+  onCambiar: (cambios: Partial<RenglonInversor>) => void;
+  onQuitar: () => void;
+}
+
+function BloqueInversor({
+  renglon,
+  numero,
+  total,
+  inversores,
+  onCambiar,
+  onQuitar,
+}: BloqueInversorProps) {
+  const { clave, cantidad, tipoEquipo } = renglon;
+
+  const inversoresDelTipo = useMemo(
+    () => Object.entries(inversores).filter(([, data]) => data.tipoEquipo === tipoEquipo),
+    [inversores, tipoEquipo]
+  );
+
+  // El inversor ya elegido se mantiene en la lista aunque no sea del tipo
+  // activo. Pasa al reabrir un proyecto cotizado antes de que se marcaran los
+  // microinversores en el catálogo: esconderlo dejaría el campo en blanco y el
+  // asesor perdería lo que ya tenía guardado sin enterarse.
+  const opcionesInversor = useMemo(() => {
+    const elegido = clave ? inversores[clave] : undefined;
+    if (!elegido || inversoresDelTipo.some(([key]) => key === clave)) return inversoresDelTipo;
+    return [[clave, elegido] as [string, InversorData], ...inversoresDelTipo];
+  }, [inversores, clave, inversoresDelTipo]);
+
+  // Cambiar de tipo con un inversor de otro tipo elegido lo deja incoherente,
+  // pero no se limpia solo: eso cambiaría el precio de la cotización sin aviso.
+  const inversorFueraDeTipo =
+    clave !== '' && inversores[clave] !== undefined && inversores[clave]!.tipoEquipo !== tipoEquipo;
+
+  return (
+    <div className="border-t border-gray-100 pt-4 first:border-t-0 first:pt-0">
+      <div className="flex items-center justify-between mb-2">
+        <span className="text-xs font-bold uppercase text-[#00388d]">
+          {tipoEquipo}
+          {total > 1 ? ` ${numero}` : ''}
+        </span>
+        {/* El Paso 3 nunca se queda sin bloque: el único que haya no se puede quitar. */}
+        {total > 1 && (
+          <button
+            type="button"
+            onClick={onQuitar}
+            title="Quitar este inversor"
+            className="flex items-center gap-1 text-xs font-semibold text-gray-400 hover:text-red-500 transition-colors cursor-pointer"
+          >
+            <Icono icon={Trash2} size={14} />
+            Quitar
+          </button>
+        )}
+      </div>
+
+      <div className="grid grid-cols-1 md:grid-cols-4 gap-8 items-end">
+        <div className="md:col-span-1">
+          <label className="block text-xs font-bold text-gray-400 mb-1">Modelo de inversor</label>
+          <select
+            value={clave}
+            onChange={(e) => onCambiar({ clave: e.target.value })}
+            className="w-full border-b border-gray-300 py-2 text-sm text-gray-700 bg-transparent focus:outline-none focus:border-[#00388d] cursor-pointer"
+          >
+            <option value="" disabled hidden>
+              Selecciona un {tipoEquipo.toLowerCase()}...
+            </option>
+            {opcionesInversor.map(([key, data]) => (
+              <option key={key} value={key}>
+                {data.nombre}
+                {data.tipoEquipo !== tipoEquipo ? ` — marcado como ${data.tipoEquipo}` : ''}
+              </option>
+            ))}
+          </select>
+          {inversorFueraDeTipo ? (
+            <p className="mt-1 text-xs text-amber-600">
+              El inversor elegido está marcado como {inversores[clave]!.tipoEquipo.toLowerCase()}. Elige
+              otro o cambia el tipo de equipo.
+            </p>
+          ) : (
+            inversoresDelTipo.length === 0 && (
+              <p className="mt-1 text-xs text-amber-600">
+                No hay {tipoEquipo.toLowerCase()}es en el catálogo. Márcalos en Configuración →
+                Catálogo → Inversores.
+              </p>
+            )
+          )}
+        </div>
+
+        <div>
+          <label className="block text-xs font-bold text-gray-400 mb-1">Cantidad</label>
+          <input
+            type="number"
+            min="1"
+            placeholder="0"
+            value={cantidad}
+            onChange={(e) => onCambiar({ cantidad: e.target.value !== '' ? Number(e.target.value) : '' })}
+            className="w-full border-b border-gray-300 py-2 text-sm focus:outline-none focus:border-[#00388d]"
+          />
+        </div>
+
+        {/* Tipo de equipo: cambia el concepto de la tabla de garantías del PDF. */}
+        <fieldset className="md:col-span-2">
+          <legend className="block text-xs font-bold text-gray-400 mb-1">Tipo de equipo</legend>
+          <div className="inline-flex rounded-full border border-gray-200 bg-gray-50 p-0.5">
+            {TIPOS_EQUIPO_INVERSOR.map((tipo) => (
+              <label
+                key={tipo}
+                className={`cursor-pointer rounded-full px-5 py-1.5 text-xs font-semibold transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#00388d] ${
+                  tipoEquipo === tipo
+                    ? 'bg-[#00388d] text-white shadow-sm'
+                    : 'text-gray-500 hover:text-gray-700'
+                }`}
+              >
+                {/* El grupo se nombra por posición, no por el id del renglón: ese
+                    se genera al vuelo y en el HTML no coincidiría con el prerenderizado. */}
+                <input
+                  type="radio"
+                  name={`tipoEquipoInversor-${numero}`}
+                  value={tipo}
+                  checked={tipoEquipo === tipo}
+                  onChange={() => onCambiar({ tipoEquipo: tipo })}
+                  className="sr-only"
+                />
+                {tipo}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      </div>
+    </div>
+  );
+}
+
 export default function Paso3Equipo({
   panelKey,
   setPanelKey,
   cantPaneles,
   setCantPaneles,
-  inversorKey,
-  setInversorKey,
-  cantInversores,
-  setCantInversores,
-  tipoEquipoInversor,
-  setTipoEquipoInversor,
+  renglonesInversor,
+  setRenglonesInversor,
   tamanoSistema,
   produccion,
   autoconsumo,
@@ -271,11 +423,43 @@ export default function Paso3Equipo({
   onGuardar,
   guardando = false,
 }: Paso3EquipoProps) {
+  // La recomendación se calcula para un solo tipo de equipo, el del primer renglón.
+  const tipoEquipoInversor = renglonesInversor[0]?.tipoEquipo ?? 'Inversor';
+
+  // Las tarjetas proponen un inversor: elegir una deja un único renglón.
   const handleElegirPaquete = (paquete: PaqueteRecomendado) => {
     setPanelKey(paquete.panel.clave);
     setCantPaneles(paquete.cantPaneles);
-    setInversorKey(paquete.inversor.clave);
-    setCantInversores(paquete.cantInversores);
+    setRenglonesInversor((prev) => [
+      {
+        id: prev[0]?.id ?? crypto.randomUUID(),
+        clave: paquete.inversor.clave,
+        cantidad: paquete.cantInversores,
+        tipoEquipo: normalizarTipoEquipoInversor(paquete.inversor.tipoEquipo),
+      },
+    ]);
+  };
+
+  const handleCambiarRenglon = (id: string, cambios: Partial<RenglonInversor>) => {
+    setRenglonesInversor((prev) =>
+      prev.map((renglon) => (renglon.id === id ? { ...renglon, ...cambios } : renglon))
+    );
+  };
+
+  // El bloque nuevo arranca con el tipo contrario al del último: el caso que
+  // motivó poder repetirlo es cotizar un inversor y además un microinversor.
+  const handleAgregarRenglon = () => {
+    setRenglonesInversor((prev) => [
+      ...prev,
+      crearRenglonInversor(prev[prev.length - 1]?.tipoEquipo === 'Microinversor' ? 'Inversor' : 'Microinversor'),
+    ]);
+  };
+
+  const handleQuitarRenglon = (id: string) => {
+    setRenglonesInversor((prev) => {
+      const restantes = prev.filter((renglon) => renglon.id !== id);
+      return restantes.length > 0 ? restantes : [crearRenglonInversor(prev[0]?.tipoEquipo)];
+    });
   };
 
   return (
@@ -286,8 +470,8 @@ export default function Paso3Equipo({
           recomendacion={recomendacionEquipo}
           panelKey={panelKey}
           cantPaneles={cantPaneles}
-          inversorKey={inversorKey}
-          cantInversores={cantInversores}
+          renglonesInversor={renglonesInversor}
+          tipoEquipoInversor={tipoEquipoInversor}
           onElegirPaquete={handleElegirPaquete}
         />
       )}
@@ -370,67 +554,28 @@ export default function Paso3Equipo({
         </div>
       </div>
 
-      {/* Configuración de Inversores */}
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-8 items-end mb-8">
-        <div className="md:col-span-1">
-          <label className="block text-xs font-bold text-gray-400 mb-1">Modelo de inversor</label>
-          <select
-            value={inversorKey}
-            onChange={(e) => setInversorKey(e.target.value)}
-            className="w-full border-b border-gray-300 py-2 text-sm text-gray-700 bg-transparent focus:outline-none focus:border-[#00388d] cursor-pointer"
-          >
-            <option value="" disabled hidden>
-              Selecciona un inversor...
-            </option>
-            {Object.entries(inversores).map(([key, data]) => (
-              <option key={key} value={key}>
-                {data.nombre}
-              </option>
-            ))}
-          </select>
-        </div>
-
-        <div>
-          <label className="block text-xs font-bold text-gray-400 mb-1">Cantidad</label>
-          <input
-            type="number"
-            min="1"
-            placeholder="0"
-            value={cantInversores}
-            onChange={(e) =>
-              setCantInversores(e.target.value !== '' ? Number(e.target.value) : '')
-            }
-            className="w-full border-b border-gray-300 py-2 text-sm focus:outline-none focus:border-[#00388d]"
+      {/* Configuración de Inversores: un bloque por equipo cotizado */}
+      <div className="space-y-4 mb-8">
+        {renglonesInversor.map((renglon, indice) => (
+          <BloqueInversor
+            key={renglon.id}
+            renglon={renglon}
+            numero={indice + 1}
+            total={renglonesInversor.length}
+            inversores={inversores}
+            onCambiar={(cambios) => handleCambiarRenglon(renglon.id, cambios)}
+            onQuitar={() => handleQuitarRenglon(renglon.id)}
           />
-        </div>
+        ))}
 
-        {/* Tipo de equipo: cambia el concepto de la tabla de garantías del PDF. */}
-        <fieldset className="md:col-span-2">
-          <legend className="block text-xs font-bold text-gray-400 mb-1">Tipo de equipo</legend>
-          <div className="inline-flex rounded-full border border-gray-200 bg-gray-50 p-0.5">
-            {TIPOS_EQUIPO_INVERSOR.map((tipo) => (
-              <label
-                key={tipo}
-                className={`cursor-pointer rounded-full px-5 py-1.5 text-xs font-semibold transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#00388d] ${
-                  tipoEquipoInversor === tipo
-                    ? 'bg-[#00388d] text-white shadow-sm'
-                    : 'text-gray-500 hover:text-gray-700'
-                }`}
-              >
-                <input
-                  type="radio"
-                  name="tipoEquipoInversor"
-                  value={tipo}
-                  checked={tipoEquipoInversor === tipo}
-                  onChange={() => setTipoEquipoInversor(tipo)}
-                  className="sr-only"
-                />
-                {tipo}
-              </label>
-            ))}
-          </div>
-        </fieldset>
-
+        <button
+          type="button"
+          onClick={handleAgregarRenglon}
+          className="flex items-center gap-1.5 text-sm font-bold text-[#f7931e] hover:text-orange-500 transition-colors cursor-pointer"
+        >
+          <Icono icon={Plus} size={16} />
+          Agregar inversor
+        </button>
       </div>
 
       {/* Resumen Comparativo de Costos */}

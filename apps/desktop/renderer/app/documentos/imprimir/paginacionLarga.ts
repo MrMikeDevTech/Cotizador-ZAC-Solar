@@ -27,6 +27,35 @@ export const CAPACIDAD_ULTIMA = 14;
 /** Filas de una hoja que va seguida de otra (sin totales ni firmas). */
 export const CAPACIDAD_NO_ULTIMA = 18;
 
+/**
+ * Renglones de equipo de conversión que caben en la hoja de tecnología.
+ *
+ * Esa hoja está maquetada con posicionamiento absoluto en pt: la tabla de
+ * inversores arranca en `top: 400.2` y el pie de contacto empieza en `728.5`
+ * (los 113.4pt de banda, medidos en coordenadas del lienzo). Quedan 328.3pt.
+ * La tabla gasta 20.2pt en su encabezado y 20.2pt por renglón, que suben a
+ * 30.7pt si el modelo es largo y parte en dos líneas. Con el peor caso y 10pt
+ * de aire antes del pie caben 9 renglones: se deja en 8 para que el margen no
+ * dependa de las métricas exactas de la fuente.
+ *
+ * Es un tope de maquetación, no de negocio: la cotización (hoja 7) imprime
+ * todos los renglones siempre, porque ahí cada uno lleva importe.
+ */
+export const CAPACIDAD_INVERSORES_HOJA_EQUIPO = 8;
+
+/**
+ * Parte la lista de equipos en los que se imprimen y los que no caben, para
+ * que la hoja avise del resto en vez de perderlo por el `overflow: hidden`.
+ */
+export function limitarInversoresHojaEquipo<T>(
+  inversores: readonly T[]
+): { visibles: T[]; ocultos: number } {
+  return {
+    visibles: inversores.slice(0, CAPACIDAD_INVERSORES_HOJA_EQUIPO),
+    ocultos: Math.max(0, inversores.length - CAPACIDAD_INVERSORES_HOJA_EQUIPO),
+  };
+}
+
 export interface HojaCotizacionLarga<T> {
   /** Lleva la fila de totales y las firmas. */
   esUltima: boolean;

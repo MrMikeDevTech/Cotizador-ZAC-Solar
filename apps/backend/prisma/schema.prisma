@@ -80,13 +80,16 @@ model Inversor {
   nombre         String
   wattsMax       Float
   precioUnitario Float
+  /// "Inversor" o "Microinversor"; lo marca el asesor desde Configuración.
+  tipoEquipo     String    @default("Inversor")
   activo         Boolean   @default(true)
   orden          Int       @default(0)
   createdAt      DateTime  @default(now())
   updatedAt      DateTime  @updatedAt
   deletedAt      DateTime?
 
-  cotizaciones Cotizacion[]
+  cotizaciones         Cotizacion[]
+  cotizacionInversores CotizacionInversor[]
 }
 
 model Estructura {
@@ -305,6 +308,32 @@ model Cotizacion {
 
   conceptos CotizacionConcepto[]
   cargos    CotizacionCargo[]
+  /// Equipo de conversión cotizado. Una obra puede llevar varios inversores, o
+  /// una mezcla de inversor y microinversores; las columnas `inversor*` de
+  /// arriba conservan el primero de la lista por compatibilidad.
+  inversores CotizacionInversor[]
+}
+
+/// Un renglón de inversor dentro de una cotización, con el equipo congelado
+/// igual que el resto del snapshot (la FK es solo para trazabilidad: el
+/// catálogo puede cambiar de precio o borrarse sin alterar lo ya cotizado).
+model CotizacionInversor {
+  id             String     @id @default(uuid())
+  cotizacionId   String
+  cotizacion     Cotizacion @relation(fields: [cotizacionId], references: [id], onDelete: Cascade)
+  inversorId     String?
+  inversor       Inversor?  @relation(fields: [inversorId], references: [id])
+  clave          String     @default("")
+  nombre         String     @default("")
+  wattsMax       Float      @default(0)
+  /// "Inversor" o "Microinversor". Se congela aquí porque es lo que se imprime
+  /// en las garantías del PDF y el catálogo puede reclasificarse después.
+  tipoEquipo     String     @default("Inversor")
+  cantidad       Int        @default(0)
+  precioUnitario Float      @default(0)
+  orden          Int        @default(0)
+
+  @@index([cotizacionId, orden])
 }
 
 model CotizacionConcepto {

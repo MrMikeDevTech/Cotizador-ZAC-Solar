@@ -25,12 +25,30 @@ const cargosEditables = [
 ];
 const ESTRUCTURA = { nombre: 'Estructura para soporte de aluminio anodizado', precio: 8800 };
 
-function cotizacionGuardada(opciones: { descuento5: boolean; descuento10: boolean; incluirIva: boolean }) {
+/**
+ * Equipo de conversión mezclado: el importe del concepto "Precio de
+ * inversores" (13,500 con 18.333 % de margen, que no reparte redondo) se
+ * divide entre tres renglones, así que la paridad también cubre el residuo de
+ * centavos del reparto.
+ */
+const TRES_INVERSORES = [
+  { nombre: 'Growatt, MIC 3300TL - X2', tipoEquipo: 'Inversor', cantidad: 1, precioUnitario: 7000, orden: 0 },
+  { nombre: 'Hoymiles, HMS-2000', tipoEquipo: 'Microinversor', cantidad: 4, precioUnitario: 1200, orden: 1 },
+  { nombre: 'APsystems, DS3-L', tipoEquipo: 'Microinversor', cantidad: 2, precioUnitario: 850, orden: 2 },
+];
+
+function cotizacionGuardada(opciones: {
+  descuento5: boolean;
+  descuento10: boolean;
+  incluirIva: boolean;
+  inversores?: typeof TRES_INVERSORES;
+}) {
+  const { inversores, ...totalesOpciones } = opciones;
   const totales = calcularTotalesCotizacion({
     conceptos,
     cargosEditables,
     precioEstructura: ESTRUCTURA.precio,
-    ...opciones,
+    ...totalesOpciones,
     ivaPorcentaje: 16,
   });
   return {
@@ -38,6 +56,7 @@ function cotizacionGuardada(opciones: { descuento5: boolean; descuento10: boolea
     cotizacion: {
       panelNombre: 'Panel',
       cantPaneles: 10,
+      inversores,
       inversorNombre: 'Inversor',
       cantInversores: 1,
       estructuraNombre: ESTRUCTURA.nombre,
@@ -50,7 +69,7 @@ function cotizacionGuardada(opciones: { descuento5: boolean; descuento10: boolea
       montoIva: totales.montoIVA,
       granTotal: totales.granTotal,
       metodoPago: 'Contado',
-      incluirIva: opciones.incluirIva,
+      incluirIva: totalesOpciones.incluirIva,
       ocultarDesglose: false,
       descuento5: opciones.descuento5,
       descuento10: opciones.descuento10,
@@ -88,6 +107,13 @@ const centavos = (n: number) => Math.round(n * 100) / 100;
 describe.each([
   { nombre: 'sin descuento ni IVA', descuento5: false, descuento10: false, incluirIva: false },
   { nombre: 'con descuento 15 % e IVA', descuento5: true, descuento10: true, incluirIva: true },
+  {
+    nombre: 'con tres inversores, descuento 15 % e IVA',
+    descuento5: true,
+    descuento10: true,
+    incluirIva: true,
+    inversores: TRES_INVERSORES,
+  },
 ])('paridad de totales: $nombre', (opciones) => {
   const { totales, cotizacion } = cotizacionGuardada(opciones);
 
